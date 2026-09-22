@@ -32,6 +32,10 @@ abstract public class ObjectResourceBase {
     protected static final String NON_ASSOCIATE_NAME =
             "%s with identifier: %s is not associated with the %s with id: %d";
 
+    // lock around the singleton class ModelContext from the VO-DML package,
+    // to prevent a new one being created while it is used
+    protected static final Object MODEL_CONTEXT_LOCK = new Object();
+
     protected List<ObjectIdentifier> getObjectIdentifiers(String queryStr, Object... params){
         List<ObjectIdentifier> result = new ArrayList<>();
         Query query = em.createQuery(queryStr);

@@ -269,13 +269,16 @@ public class SubmittedProposalResource extends ObjectResourceBase{
 
         }
 
-        new ProposalManagementModel().createContext(); // TODO API subject to change
         //constructor args.:(the-proposal, config, submission date, successful, reviews-complete-date, reviews)
         //FIXME need to gather the config
 
         // TODO Double check all references are updated correctly
-        SubmittedProposal submittedProposal = new SubmittedProposal(proposal, proposalCodeGenerator.generateProposalCode(cycle), configMappings, new Date(), false, new Date(0L), null );
-        submittedProposal.updateClonedReferences();
+        SubmittedProposal submittedProposal;
+        synchronized (MODEL_CONTEXT_LOCK) {
+            new ProposalManagementModel().createContext(); // TODO API subject to change
+            submittedProposal = new SubmittedProposal(proposal, proposalCodeGenerator.generateProposalCode(cycle), configMappings, new Date(), false, new Date(0L), null );
+            submittedProposal.updateClonedReferences();
+        }
         em.persist(submittedProposal);
         submittedProposal.addToRelatedProposals(new RelatedProposal(proposal));
 
