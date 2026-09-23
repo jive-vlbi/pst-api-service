@@ -1,7 +1,7 @@
 plugins {
     id("org.orph2020.pst.common-plugin")
 }
-version = "0.6.1"
+version = "1.0.0"
 
 dependencies {
     implementation("io.quarkus:quarkus-mailer")
