@@ -9,17 +9,15 @@ import jakarta.persistence.TypedQuery;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
-import org.ivoa.dm.proposal.management.Reviewer;
-import org.ivoa.dm.proposal.prop.Organization;
 import org.ivoa.dm.proposal.management.TAC;
 import org.ivoa.dm.proposal.management.CommitteeMember;
 import org.ivoa.dm.proposal.prop.Person;
+import org.ivoa.dm.proposal.prop.Organization;
 import org.ivoa.dm.proposal.prop.ObservingProposal;
 import org.ivoa.dm.proposal.prop.Investigator;
 import org.ivoa.dm.ivoa.StringIdentifier ;
 import org.jboss.resteasy.reactive.RestQuery;
 import org.orph2020.pst.apiimpl.entities.SubjectMap;
-import org.orph2020.pst.common.json.ObjectIdentifier;
 import org.orph2020.pst.apiimpl.CurrentUserChecks;
 
 import jakarta.transaction.Transactional;
@@ -27,8 +25,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.Map;
 
 
 @Produces(MediaType.APPLICATION_JSON)
@@ -58,44 +55,6 @@ public class PersonResource extends ObjectResourceBase {
    }
 
    @GET
-   @Operation(summary = "get People from the database, optionally provide a name to find all the people with that name")
-   @RolesAllowed("default-roles-orppst")
-   public List<ObjectIdentifier> getPeople(@RestQuery String name) {
-      if(name == null)
-         return getObjectIdentifiers("SELECT o._id,o.fullName FROM Person o ORDER BY o.fullName");
-      else
-         return getObjectIdentifiers("SELECT o._id,o.fullName FROM Person o Where o.fullName like ?1 ORDER BY o.fullName", name);
-   }
-
-   @GET
-   @Path("notReviewers")
-   @Operation(summary = "get a list of all the People who are not Reviewers")
-   @RolesAllowed({"tac_admin"})
-   public List<Person> getNotReviewers() {
-
-       TypedQuery<Person> queryPeople =
-               em.createQuery("select p from Person p", Person.class);
-
-       List<Person> people = queryPeople.getResultList();
-
-       TypedQuery<Reviewer> queryReviewers =
-               em.createQuery("select r from Reviewer r", Reviewer.class);
-
-       List<Reviewer> reviewers = queryReviewers.getResultList();
-
-       //filter on DB id for people
-       Set<Long> reviewerIDs = reviewers
-               .stream()
-               .map(reviewer -> reviewer.getPerson().getId())
-               .collect(Collectors.toSet());
-
-       return people
-               .stream()
-               .filter(person -> !reviewerIDs.contains(person.getId()))
-               .collect(Collectors.toList());
-   }
-
-   @GET
    @Path("email")
    @RolesAllowed("default-roles-orppst")
    @Operation(summary = "get the Person with the provided email address, no match returns a 404 error")
@@ -115,14 +74,6 @@ public class PersonResource extends ObjectResourceBase {
                    .build());
        }
        return people.get(0);
-   }
-
-   @GET
-   @Path("{id}")
-   @Operation(summary = "get the specified Person")
-   @RolesAllowed("default-roles-orppst")
-   public Person getPerson(@PathParam("id") Long id) {
-      return findObject(Person.class, id);
    }
 
    @POST
