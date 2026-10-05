@@ -1216,10 +1216,8 @@ public class ProposalResource extends ObjectResourceBase {
             }
 
             //List of existing people
-            List<ObjectIdentifier> peopleIds = personResource.getPeople(null);
             HashMap<String, Person> existingPeopleMap = new HashMap<>();
-            for (ObjectIdentifier pid: peopleIds) {
-                Person personToAdd = personResource.getPerson(pid.dbid);
+            for (Person personToAdd : em.createQuery("SELECT p FROM Person p WHERE p.deleted = false", Person.class).getResultList()) {
                 String existingEmail = personToAdd.getEMail();
                 if (existingEmail != null && !existingEmail.trim().isEmpty()) {
                     existingPeopleMap.put(existingEmail.trim().toLowerCase(Locale.ROOT), personToAdd);

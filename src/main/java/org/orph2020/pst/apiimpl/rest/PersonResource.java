@@ -11,7 +11,11 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.ivoa.dm.proposal.management.Reviewer;
 import org.ivoa.dm.proposal.prop.Organization;
+import org.ivoa.dm.proposal.management.TAC;
+import org.ivoa.dm.proposal.management.CommitteeMember;
 import org.ivoa.dm.proposal.prop.Person;
+import org.ivoa.dm.proposal.prop.ObservingProposal;
+import org.ivoa.dm.proposal.prop.Investigator;
 import org.ivoa.dm.ivoa.StringIdentifier ;
 import org.jboss.resteasy.reactive.RestQuery;
 import org.orph2020.pst.apiimpl.entities.SubjectMap;
@@ -94,12 +98,22 @@ public class PersonResource extends ObjectResourceBase {
    @GET
    @Path("email")
    @RolesAllowed("default-roles-orppst")
-   @Operation(summary = "get a Person with the provided email address, no match returns id:0 name:Not found")
-   public ObjectIdentifier getPersonByEmail(@RestQuery String email)
+   @Operation(summary = "get the Person with the provided email address, no match returns a 404 error")
+   public Person getPersonByEmail(@RestQuery String email)
    {
-       List<ObjectIdentifier> people = getObjectIdentifiers("SELECT o._id,o.fullName FROM Person o Where lower(o.eMail) = lower(?1)", email);
-      if(people.isEmpty())
-          return new ObjectIdentifier(0, "Not found");
+       List<Person> people = em.createQuery(
+               "SELECT p FROM Person p WHERE lower(p.eMail) = lower(?1) AND p.deleted = false",
+               Person.class)
+               .setParameter(1, email)
+               .getResultList();
+       if (people.isEmpty()) {
+           //the entity must be JSON so that the client can read the status code
+           throw new WebApplicationException(Response
+                   .status(Response.Status.NOT_FOUND)
+                   .entity(Map.of("statusCode", 404,
+                           "message", "no person found with email: " + email))
+                   .build());
+       }
        return people.get(0);
    }
 
@@ -118,6 +132,7 @@ public class PersonResource extends ObjectResourceBase {
    public Person createPerson(Person person)
            throws WebApplicationException
    {
+      person.setDeleted(false);
       //throws if email non-unique
       checkEmail(person.getEMail());
 
@@ -131,6 +146,7 @@ public class PersonResource extends ObjectResourceBase {
    @Transactional(rollbackOn = {WebApplicationException.class})
    public Person createPersonFromKeycloak(@PathParam("keycloakUid") String kcUid, Person person)
    {
+      person.setDeleted(false);
       Person result = persistObject(person);
 
       //store the user's keycloak UID
@@ -149,11 +165,41 @@ public class PersonResource extends ObjectResourceBase {
    {
       currentUserChecks.assertCurrentUserIsPerson(id);
       // First at least have to remove the SubjectMap entry,
-      // any other references to this person may have to be replaced by a placeholder? (TODO)
       SubjectMap subjectMap = subjectMapResource.findSubjectMap(id);
       removeObject(SubjectMap.class, subjectMap._id);
+
+      Person person = findObject(Person.class, id);
+      person.setFullName("ACCOUNT DELETED");
+      person.setEMail("");
+      // 0 is the ID of the "deleted" organization
+      person.setHomeInstitute(findObject(Organization.class, 0L));
+      person.setOrcidId(new StringIdentifier(""));
+      person.setDeleted(true);
+
+      // remove this person as Investigator from all ObservingProposals
+      List<ObservingProposal> observingProposals = em.createQuery("SELECT DISTINCT op FROM ObservingProposal op JOIN op.investigators i WHERE i.person.id = :personId", ObservingProposal.class)
+          .setParameter("personId", id)
+          .getResultList();
+      for (ObservingProposal observingProposal : observingProposals) {
+          // toList() materializes the matches so removing from the live collection is safe
+          observingProposal.getInvestigators().stream()
+              .filter(investigator -> investigator.getPerson().getId().equals(id))
+              .toList()
+              .forEach(observingProposal::removeFromInvestigators);
+      }
       
-      return removeObject(Person.class, id);
+      // remove this person as CommitteeMember from all TACs
+      List<TAC> tacs = em.createQuery("SELECT DISTINCT t FROM TAC t JOIN t.members m WHERE m.member.person.id = :personId", TAC.class)
+          .setParameter("personId", id)
+          .getResultList();
+      for (TAC tac : tacs) {
+          tac.getMembers().stream()
+              .filter(member -> member.getMember().getPerson().getId().equals(id))
+              .toList()
+              .forEach(tac::removeFromMembers);
+      }
+
+      return emptyResponse204();
    }
 
    @PUT

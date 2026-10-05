@@ -189,8 +189,8 @@ public class SubjectMapResource extends ObjectResourceBase {
                         new Person( ur.getFirstName() + " " + ur.getLastName(),
                                     ur.getEmail(),
                                      organization,
-                                    new StringIdentifier("") //fixme: orcid id
-                                   
+                                    new StringIdentifier(""), //fixme: orcid id
+                                    false
                         )
                 );
 

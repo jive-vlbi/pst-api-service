@@ -269,14 +269,20 @@ public class SubmittedProposalResource extends ObjectResourceBase{
 
         }
 
-        //constructor args.:(the-proposal, config, submission date, successful, reviews-complete-date, reviews)
+        //constructor args.:(the-proposal, config, submission date, successful, reviews-complete-date, reviews, archivedPersons)
         //FIXME need to gather the config
 
         // TODO Double check all references are updated correctly
         SubmittedProposal submittedProposal;
         synchronized (MODEL_CONTEXT_LOCK) {
             new ProposalManagementModel().createContext(); // TODO API subject to change
-            submittedProposal = new SubmittedProposal(proposal, proposalCodeGenerator.generateProposalCode(cycle), configMappings, new Date(), false, new Date(0L), null );
+            List<ArchivedPerson> archivedPersons = new ArrayList<>();
+            for (Investigator investigator : proposal.getInvestigators()) {
+                Person person = investigator.getPerson();
+                archivedPersons.add(new ArchivedPerson(person.getFullName(), person.getHomeInstitute().getAddress(), person));
+            }
+
+            submittedProposal = new SubmittedProposal(proposal, proposalCodeGenerator.generateProposalCode(cycle), configMappings, new Date(), false, new Date(0L), null, archivedPersons);
             submittedProposal.updateClonedReferences();
         }
         em.persist(submittedProposal);
