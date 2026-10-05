@@ -79,7 +79,7 @@ public class UserProposalsSubmitted extends ObjectResourceBase {
             String status = "Awaiting";
             long sourcePropId = 0;
             if(!sourcePropList.isEmpty())
-                sourcePropId = sourcePropList.get(0).getId();
+                sourcePropId = sourcePropList.get(0).getProposal().getId(); // assumes first related proposal always is the source of the submitted proposal
             if(!prop.getReviews().isEmpty())
                 status = "In review";
             if(prop.getSuccessful())
