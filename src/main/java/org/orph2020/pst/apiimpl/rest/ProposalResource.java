@@ -6,6 +6,7 @@ package org.orph2020.pst.apiimpl.rest;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.TypedQuery;
+import org.apache.commons.io.FileUtils;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
@@ -36,6 +37,7 @@ import org.orph2020.pst.common.json.ProposalValidation;
 
 import java.io.*;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -1188,6 +1190,540 @@ public class ProposalResource extends ObjectResourceBase {
         return Response.ok(myZipFile)
                 .header("Content-Disposition", "attachment; filename=" + filename)
                 .build();
+    }
+
+    @GET
+    @Operation(summary="export the proposal as a single summary pdf containing the overview, " +
+            "the compiled justifications and (eventually) appended PlanObs output")
+    @Produces("application/pdf")
+    @Path(proposalRoot+"/exportSummaryPdf")
+    @RolesAllowed("default-roles-orppst")
+    public Response exportProposalSummaryPdf(@PathParam("proposalCode")Long proposalCode)
+            throws WebApplicationException, IOException {
+        currentUserChecks.assertCurrentUserIsInvestigator(proposalCode);
+        ObservingProposal proposalForExport = singleObservingProposal(proposalCode);
+        String filename = "Summary."
+                + proposalForExport.getTitle().replaceAll("[\\\\/:*?\"<>|]", "_")
+                    .substring(0,  Math.min(proposalForExport.getTitle().length(), 30))
+                + ".pdf";
+
+        return Response.ok(createSummaryPdf(proposalForExport))
+                .header("Content-Disposition", "attachment; filename=" + filename)
+                .build();
+    }
+
+    private File createSummaryPdf(ObservingProposal proposal)
+            throws WebApplicationException, IOException {
+        Long proposalCode = proposal.getId();
+
+        //the justifications are compiled inline, so they must exist and be latex format
+        justificationsResource.justificationIsLatex(proposalCode);
+
+        Set<String> bibFileList = proposalDocumentStore.listFilesIn(
+                proposalDocumentStore.getSupportingDocumentsPath(proposalCode),
+                Collections.singletonList("bib")
+        );
+
+        //this shouldn't happen but check anyway
+        if (bibFileList.size() > 1) {
+            throw new WebApplicationException("Multiple bib files found");
+        }
+
+        //Gather together everything needed to successfully compile PDF output.
+        //The working directory is shared with the justifications compilation;
+        //the template filename distinguishes the summary document.
+        String workingDirectory = proposalDocumentStore.createLatexWorkingDirectory(
+                proposalCode,
+                latexEsc(proposal.getTitle()),
+                null,
+                proposal.getScientificJustification().getText(),
+                proposal.getTechnicalJustification().getText(),
+                "summaryTemplate.tex",
+                bibFileList.isEmpty() ? null : bibFileList.iterator().next()
+        );
+
+        //files generated here are consumed by summaryTemplate.tex
+        writeOverviewTex(proposal);
+        writeBibliographyTex(proposalCode, !bibFileList.isEmpty());
+        writePlanObsSectionTex(proposal);
+
+        File mainTex = proposalDocumentStore.fetchFile(
+                proposalDocumentStore.getJustificationsPath(proposalCode) + "main.tex");
+
+        ProcessBuilder processBuilder =
+                justificationsResource.getLatexmkProcessBuilder(mainTex.getAbsolutePath(), "summary");
+
+        try {
+            Process process = processBuilder.start();
+
+            int exitCode = process.waitFor();
+
+            File logFile = proposalDocumentStore
+                    .fetchFile(proposalDocumentStore.getJustificationsPath(proposalCode)
+                            + "out/summary.log");
+
+            if (exitCode != 0) {
+                StringBuilder errorsStringBuilder = new StringBuilder()
+                        .append("You have LaTeX compilation errors:\n")
+                        .append(String.join("\n", justificationsResource.scanLogForErrors(logFile)));
+
+                //also check the BibTex log file for problems, if it exists
+                File bibTexLogFile = proposalDocumentStore.fetchFile(
+                        proposalDocumentStore.getJustificationsPath(proposalCode)
+                                + "out/summary.blg");
+
+                if (bibTexLogFile.exists()) {
+                    List<String> bibTexWarnings = justificationsResource.scanBibTexLogForDetails(
+                            Files.readString(bibTexLogFile.toPath()));
+
+                    if (!bibTexWarnings.isEmpty()) {
+                        errorsStringBuilder
+                                .append("\nYour bibliography file has issues (renamed to 'refs.bib' for compilation):\n")
+                                .append(String.join("\n", bibTexWarnings));
+                    }
+                }
+                FileUtils.deleteDirectory(new File(workingDirectory)); //clean up latex working directory
+                throw new WebApplicationException(errorsStringBuilder.toString(), 422);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new WebApplicationException(e.getMessage());
+        }
+
+        //here if successful latex compilation
+        File output = proposalDocumentStore
+                .fetchFile(proposalDocumentStore.getJustificationsPath(proposalCode) + "out/summary.pdf");
+
+        if (!output.exists()) {
+            FileUtils.deleteDirectory(new File(workingDirectory));
+            throw new WebApplicationException("summary.pdf was not produced by latexmk", 500);
+        }
+
+        File summaryPdf = proposalDocumentStore.fetchFile(proposalCode + "/Summary.pdf");
+        Files.copy(output.toPath(), summaryPdf.toPath(), StandardCopyOption.REPLACE_EXISTING);
+
+        //clean up the workingDirectory
+        FileUtils.deleteDirectory(new File(workingDirectory));
+
+        return summaryPdf;
+    }
+
+    private String latexHeader(String input)
+    {
+        return "\\subsection*{" + input + "}\n";
+    }
+
+    private String latexEsc(String input)
+    {
+        if(input == null || input.isEmpty()) {
+            return "Not set";
+        }
+
+        return input.replace("\\", "\\textbackslash{}")
+                .replace("&", "\\&")
+                .replace("%", "\\%")
+                .replace("$", "\\$")
+                .replace("#", "\\#")
+                .replace("_", "\\_")
+                .replace("{", "\\{")
+                .replace("}", "\\}")
+                .replace("~", "\\textasciitilde{}")
+                .replace("^", "\\textasciicircum{}");
+    }
+
+    private String latexEscMultiline(String input)
+    {
+        return latexEsc(input).replace("\r\n", "\n").replace("\n", "\\par\n");
+    }
+
+    /**
+     * Writes the proposal overview as LaTeX to "overview.tex" in the latex working directory,
+     * for inclusion in the summary pdf. Mirrors the content of the HTML overview document.
+     * @param proposal the proposal to describe
+     * @throws IOException if the file cannot be written
+     */
+    private void writeOverviewTex(AbstractProposal proposal) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        sb.append("\\section*{").append(latexEsc(proposal.getTitle())).append("}\n");
+
+        sb.append(latexHeader("Investigators"));
+        sb.append(investigatorsLatexTable(proposal.getInvestigators()));
+
+        sb.append(latexHeader("Summary"));
+        sb.append(latexEscMultiline(proposal.getSummary())).append("\n\n");
+
+        sb.append(extraJustificationsLatex(proposal));
+
+        sb.append(latexHeader("Sources"));
+        sb.append(targetsLatexTable(proposal.getTargets()));
+
+        sb.append(latexHeader("Technical goals"));
+        sb.append(technicalGoalsLatexTable(proposal.getTechnicalGoals()));
+
+        sb.append(observationsLatex(proposal.getObservations()));
+
+        proposalDocumentStore.writeStringToFile(sb.toString(),
+                proposalDocumentStore.getJustificationsPath(proposal.getId()) + "overview.tex");
+    }
+
+    private String extraJustificationsLatex(AbstractProposal proposal) {
+        StringBuilder sb = new StringBuilder();
+        Object[][] entries = {
+            {"e-MERLIN justification", proposal.getEMerlin()},
+            {"e-EVN justification", proposal.getEVlbi()},
+            {"Triggered observations justification", proposal.getTriggered()}
+        };
+        for (Object[] entry : entries) {
+            ExtraRequirementJustification erj = (ExtraRequirementJustification) entry[1];
+            if (erj != null && erj.getIsActive()) {
+                sb.append(latexHeader((String) entry[0]))
+                  .append(latexEscMultiline(erj.getJustification())).append("\n\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private String investigatorsLatexTable(List<Investigator> investigators) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("\\begin{longtable}{|p{4cm}|p{5cm}|p{4.5cm}|p{1.5cm}|}\n")
+                .append("\\hline\n")
+                .append("\\rowcolor{gray!20}\n\\textbf{Name} & \\textbf{email} & \\textbf{Institute} & \\textbf{for PHD} \\\\\n")
+                .append("\\hline\n\\endhead\n");
+        for(Investigator investigator : investigators) {
+            sb.append("\\rowcolor{white}\n")
+                    .append(latexEsc(investigator.getPerson().getFullName()))
+                    .append(" & ").append(latexEsc(investigator.getPerson().getEMail()))
+                    .append(" & ").append(latexEsc(investigator.getPerson().getHomeInstitute().getName()))
+                    .append(" & ").append(investigator.getForPhD()!=null&&investigator.getForPhD()?"Yes":"No")
+                    .append(" \\\\\n\\hline\n");
+        }
+        sb.append("\\end{longtable}\n");
+        return sb.toString();
+    }
+
+    private String targetsLatexTable(List<Target> targets) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append("\\begin{longtable}{|p{4cm}|p{2.5cm}|p{2cm}|p{3cm}|p{3cm}|}\n")
+                    .append("\\hline\n")
+                    .append("\\rowcolor{gray!20}\n\\textbf{Name} & \\textbf{Frame} & \\textbf{Epoch} & \\textbf{Lat} & \\textbf{Lon} \\\\\n")
+                    .append("\\hline\n\\endhead\n");
+            for (Target target : targets) {
+                if (target.getClass() == CelestialTarget.class) {
+                    CelestialTarget tt = (CelestialTarget) target;
+                    sb.append("\\rowcolor{white}\n")
+                            .append(latexEsc(tt.getSourceName())).append(" & ");
+
+                    if (tt.getSourceCoordinates().getCoordSys() != null
+                            && tt.getSourceCoordinates().getCoordSys().getFrame() != null
+                            && tt.getSourceCoordinates().getCoordSys().getFrame().getSpaceRefFrame() != null)
+                        sb.append(latexEsc(tt.getSourceCoordinates()
+                                .getCoordSys()
+                                .getFrame()
+                                .getSpaceRefFrame()));
+                    else
+                        sb.append("Unknown");
+
+                    sb.append(" & ").append(latexEsc(tt.getPositionEpoch().value()))
+                            .append(" & ").append(latexEsc(tt.getSourceCoordinates().getLat().getValue().toString()))
+                            .append(" & ").append(latexEsc(tt.getSourceCoordinates().getLon().getValue().toString()))
+                            .append(" \\\\\n\\hline\n");
+                } else {
+                    sb.append("\\rowcolor{white}\nUnknown & Unknown & Unknown & Unknown & Unknown \\\\\n\\hline\n");
+                }
+            }
+            sb.append("\\end{longtable}\n");
+            return sb.toString();
+        }
+        catch (Exception e) {
+            System.err.println(e.getMessage());
+            return "Unable to generate targets table - please see admin";
+        }
+    }
+
+    private String technicalGoalsLatexTable(List<TechnicalGoal> technicalGoals) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("\\begin{longtable}{|p{0.7cm}|p{2.3cm}|p{2.3cm}|p{2.3cm}|p{2.3cm}|p{2.3cm}|p{1.5cm}|}\n")
+                .append("\\hline\n")
+                .append("\\rowcolor{gray!20}\n\\textbf{ID} & \\textbf{Angular resolution} & \\textbf{Largest scale} & \\textbf{Sensitivity} & \\textbf{Dynamic range} & \\textbf{Field of view} & \\textbf{Cross hand} \\\\\n")
+                .append("\\hline\n\\endhead\n");
+
+        for(TechnicalGoal technicalGoal : technicalGoals) {
+            PerformanceParameters performance = technicalGoal.getPerformance();
+            sb.append("\\rowcolor{white}\n")
+                    .append(technicalGoal.getId())
+                    .append(" & ")
+                    .append(performance!=null?latexEsc(quantityString(performance.getDesiredAngularResolution())):"Not set")
+                    .append(" & ")
+                    .append(performance!=null?latexEsc(quantityString(performance.getDesiredLargestScale())):"Not set")
+                    .append(" & ")
+                    .append(performance!=null?latexEsc(quantityString(performance.getDesiredSensitivity())):"Not set")
+                    .append(" & ")
+                    .append(performance!=null?latexEsc(quantityString(performance.getDesiredDynamicRange())):"Not set")
+                    .append(" & ")
+                    .append(technicalGoal.getCorrelatorParameters()!=null?latexEsc(quantityString(technicalGoal.getCorrelatorParameters().getFieldOfView())):"?")
+                    .append(" & ")
+                    .append(technicalGoal.getCorrelatorParameters()!=null?(technicalGoal.getCorrelatorParameters().getDoCrossHands()?"Yes":"No"):"?")
+                    .append(" \\\\\n");
+
+            // pulsar gates subtable
+            if (technicalGoal.getCorrelatorParameters() != null
+                    && technicalGoal.getCorrelatorParameters().getPulsarGates() != null
+                    && !technicalGoal.getCorrelatorParameters().getPulsarGates().isEmpty()) {
+                sb.append("\\multicolumn{7}{|l|}{")
+                        .append(pulsarGatesLatexTable(technicalGoal.getCorrelatorParameters().getPulsarGates()))
+                        .append("}\\\\\n");
+            }
+
+            // spectral lines subtable
+            if (technicalGoal.getSpectralLine() != null
+                    && !technicalGoal.getSpectralLine().isEmpty()) {
+                sb.append("\\multicolumn{7}{|l|}{")
+                        .append(spectralLinesLatexTable(technicalGoal.getSpectralLine()))
+                        .append("}\\\\\n");
+            }
+            //no \midrule after the main row or between subtables so they stay
+            //visually attached; one rule after the whole group instead
+            sb.append("\\hline\n");
+        }
+        sb.append("\\end{longtable}\n");
+        return sb.toString();
+    }
+
+    private String pulsarGatesLatexTable(List<PulsarGate> gates) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("\\begin{tabular}[t]{|p{4cm}|p{4cm}|p{4cm}|}\n")
+                .append("\\hline\n")
+                .append("\\multicolumn{3}{|l|}{\\textbf{Pulsar gates}}\\\\\n")
+                .append("\\hline\n")
+                .append("\\rowcolor{gray!20}\n\\textbf{Phase start} & \\textbf{Phase end} & \\textbf{Number of bins} \\\\\n\\hline\n");
+        for (PulsarGate gate : gates) {
+            sb.append("\\rowcolor{white}\n")
+                    .append(latexEsc(quantityString(gate.getPhaseStart())))
+                    .append(" & ").append(latexEsc(quantityString(gate.getPhaseEnd())))
+                    .append(" & ").append(gate.getNumberOfBins() != null ? gate.getNumberOfBins() : "Not set")
+                    .append(" \\\\\n\\hline\n");
+        }
+        sb.append("\\end{tabular}\n");
+        return sb.toString();
+    }
+
+    private String spectralLinesLatexTable(List<EVNSpectralLine> lines) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("\\begin{tabular}[t]{|p{3cm}|p{3cm}|p{3cm}|p{3cm}|}\n")
+                .append("\\hline\n")
+                .append("\\multicolumn{4}{|l|}{\\textbf{Spectral lines}}\\\\\n")
+                .append("\\hline\n")
+                .append("\\rowcolor{gray!20}\n\\textbf{Rest frequency} & \\textbf{Shift} & \\textbf{Range} & \\textbf{Resolution} \\\\\n\\hline\n");
+        for (EVNSpectralLine line : lines) {
+            sb.append("\\rowcolor{white}\n")
+                    .append(latexEsc(quantityString(line.getRestFrequency())))
+                    .append(" & ").append(latexEsc(quantityString(line.getShift())))
+                    .append(" & ").append(latexEsc(quantityString(line.getRange())))
+                    .append(" & ").append(latexEsc(quantityString(line.getResolution())))
+                    .append(" \\\\\n\\hline\n");
+        }
+        sb.append("\\end{tabular}\n");
+        return sb.toString();
+    }
+
+    private String celestialTargetNames(List<Target> targets) {
+        StringBuilder names = new StringBuilder();
+        if (targets == null) {
+            return names.toString();
+        }
+        for(Target target : targets) {
+            if(target != null && target.getClass() == CelestialTarget.class) {
+                if (names.length() > 0) names.append(", ");
+                names.append(latexEsc(((CelestialTarget) target).getSourceName()));
+            }
+        }
+        return names.toString();
+    }
+
+    private String timingWindowsLatex(List<ObservingConstraint> timings) {
+        if(timings == null || timings.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("\\begin{tabular}[t]{|p{4.5cm}|p{4.5cm}|p{1.5cm}|p{3.5cm}|}\n")
+                .append("\\hline\n")
+                .append("\\multicolumn{4}{|l|}{\\textbf{Time constraints}}\\\\\n")
+                .append("\\hline\n")
+                .append("\\rowcolor{gray!20}\n\\textbf{Start} & \\textbf{End} & \\textbf{Exclude range} & \\textbf{Note} \\\\\n\\hline\n");
+        for(ObservingConstraint constraint : timings) {
+            if(constraint.getClass() == TimingWindow.class) {
+                TimingWindow window = (TimingWindow) constraint;
+                sb.append("\\rowcolor{white}\n")
+                        .append(latexEsc(String.valueOf(window.getStartTime())))
+                        .append(" & ").append(latexEsc(String.valueOf(window.getEndTime())))
+                        .append(" & ").append(window.getIsAvoidConstraint() ? "Yes" : "No")
+                        .append(" & ").append(window.getNote() != null ? latexEsc(window.getNote()) : "")
+                        .append(" \\\\\n\\hline\n");
+            }
+        }
+        sb.append("\\end{tabular}\n");
+        return sb.toString();
+    }
+
+    private String planObsLatexCell(Observation obs) {
+        if (obs.getRequestedResources() != null
+                && obs.getRequestedResources().getPlanObsConfig() != null
+                && !obs.getRequestedResources().getPlanObsConfig().isEmpty()) {
+            return "\\href{https://planobs-test.jive.eu/"
+                    + obs.getRequestedResources().getPlanObsConfig() + "}{link}";
+        }
+        return "";
+    }
+
+    private String observationsLatex(List<Observation> observations) {
+        StringBuilder result = new StringBuilder();
+
+        // separate observations by type
+        List<Observation> targetObs = new ArrayList<>();
+        List<Observation> calibObs = new ArrayList<>();
+        for (Observation obs : observations) {
+            if (obs instanceof VlbiObservation) {
+                targetObs.add(obs);
+            } else if (obs instanceof CalibrationObservation) {
+                calibObs.add(obs);
+            }
+        }
+
+        if (!targetObs.isEmpty()) {
+            result.append(latexHeader("Target observations"));
+            result.append(targetObservationsLatexTable(targetObs));
+        }
+        if (!calibObs.isEmpty()) {
+            result.append(latexHeader("Calibration observations"));
+            result.append(calibrationObservationsLatexTable(calibObs));
+        }
+
+        return result.toString();
+    }
+
+    private String targetObservationsLatexTable(List<Observation> observations) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("\\begin{longtable}{|p{2.3cm}|p{2.3cm}|p{2.3cm}|p{1cm}|p{0.9cm}|p{1cm}|p{3cm}|p{1.5cm}|}\n")
+                .append("\\hline\n")
+                .append("\\rowcolor{gray!20}\n\\textbf{Target} & \\textbf{Phase reference} & \\textbf{Check sources} & \\textbf{\\#multi-phase centers} & \\textbf{Technical goal} & \\textbf{\\#epochs} & \\textbf{Cadence} & \\textbf{PlanObs} \\\\\n")
+                .append("\\hline\n\\endhead\n");
+
+        for (Observation obs : observations) {
+            VlbiObservation vlbi = (VlbiObservation) obs;
+            List<Target> mpc = vlbi.getMultiPhaseCenter();
+            Monitoring mon = obs.getMonitoring();
+            sb.append("\\rowcolor{white}\n")
+                    .append(celestialTargetNames(Arrays.asList(obs.getTarget())))
+                    .append(" & ").append(celestialTargetNames(vlbi.getPhaseReference()))
+                    .append(" & ").append(celestialTargetNames(vlbi.getCheckSource()))
+                    .append(" & ").append(mpc != null && mpc.size() != 0? mpc.size() : "")
+                    .append(" & ").append(obs.getTechnicalGoal().getId())
+                    .append(" & ").append(mon != null && mon.getNumberOfEpochs() != null ? mon.getNumberOfEpochs() : "")
+                    .append(" & ").append(mon != null ? latexEsc(mon.getCadenceDescription()) : "")
+                    .append(" & ").append(planObsLatexCell(obs))
+                    .append(" \\\\\n");
+
+            // time constraints subtable
+            if (obs.getConstraints() != null && !obs.getConstraints().isEmpty()) {
+                sb.append("\\multicolumn{8}{|l|}{")
+                        .append(timingWindowsLatex(obs.getConstraints()))
+                        .append("}\\\\\n");
+            }
+            //rule after the whole row-group so subtables stay attached to their row
+            sb.append("\\hline\n");
+        }
+        sb.append("\\end{longtable}\n");
+        return sb.toString();
+    }
+
+    private String calibrationObservationsLatexTable(List<Observation> observations) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("\\begin{longtable}{|p{3cm}|p{2.5cm}|p{1.5cm}|p{1.2cm}|p{3.5cm}|p{1.5cm}|}\n")
+                .append("\\hline\n")
+                .append("\\rowcolor{gray!20}\n\\textbf{Intents} & \\textbf{Target} & \\textbf{Technical goal} & \\textbf{\\#epochs} & \\textbf{Cadence} & \\textbf{PlanObs} \\\\\n")
+                .append("\\hline\n\\endhead\n");
+
+        for (Observation obs : observations) {
+            CalibrationObservation calib = (CalibrationObservation) obs;
+            Monitoring mon = obs.getMonitoring();
+
+            // build intents string
+            StringBuilder intents = new StringBuilder();
+            if (calib.getIntents() != null) {
+                for (CalibrationTarget_intendedUse intent : calib.getIntents()) {
+                    if (intents.length() > 0) intents.append(", ");
+                    intents.append(intent.value());
+                }
+            }
+
+            sb.append("\\rowcolor{white}\n")
+                    .append(latexEsc(intents.toString()))
+                    .append(" & ").append(celestialTargetNames(Arrays.asList(obs.getTarget())))
+                    .append(" & ").append(obs.getTechnicalGoal().getId())
+                    .append(" & ").append(mon != null && mon.getNumberOfEpochs() != null ? mon.getNumberOfEpochs() : "")
+                    .append(" & ").append(mon != null ? latexEsc(mon.getCadenceDescription()) : "")
+                    .append(" & ").append(planObsLatexCell(obs))
+                    .append(" \\\\\n");
+
+            // time constraints subtable
+            if (obs.getConstraints() != null && !obs.getConstraints().isEmpty()) {
+                sb.append("\\multicolumn{6}{|l|}{")
+                        .append(timingWindowsLatex(obs.getConstraints()))
+                        .append("}\\\\\n");
+            }
+            //rule after the whole row-group so subtables stay attached to their row
+            sb.append("\\hline\n");
+        }
+        sb.append("\\end{longtable}\n");
+        return sb.toString();
+    }
+
+    /**
+     * Writes "bibliography.tex" into the latex working directory: the bibliography commands
+     * if the proposal has a .bib file, an empty comment otherwise, so that bibtex is not run
+     * against a nonexistent "refs.bib".
+     */
+    private void writeBibliographyTex(Long proposalCode, boolean hasBibFile) throws IOException {
+        String content = hasBibFile ?
+                "\\bibliographystyle{polaris}\n{\\footnotesize\\bibliography{refs}}\n"
+                : "% no bibliography file provided\n";
+        proposalDocumentStore.writeStringToFile(content,
+                proposalDocumentStore.getJustificationsPath(proposalCode) + "bibliography.tex");
+    }
+
+    /**
+     * Writes "planObsSection.tex" into the latex working directory: one \\includepdf command
+     * per PlanObs pdf file returned by fetchPlanObsOutput, so that they are appended to the
+     * end of the summary pdf. Currently a stub as fetchPlanObsOutput returns no files.
+     */
+    private void writePlanObsSectionTex(ObservingProposal proposal) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        List<File> planObsPdfs = fetchPlanObsOutput(proposal);
+        for (File planObsPdf : planObsPdfs) {
+            sb.append("\\includepdf[pages=-]{").append(planObsPdf.getName()).append("}\n");
+        }
+        if (planObsPdfs.isEmpty()) {
+            sb.append("% no PlanObs pdf output to append; fetchPlanObsOutput is a stub\n");
+        }
+        proposalDocumentStore.writeStringToFile(sb.toString(),
+                proposalDocumentStore.getJustificationsPath(proposal.getId()) + "planObsSection.tex");
+    }
+
+    /**
+     * Stub: later this will download the PlanObs pdf output for each observation of the
+     * proposal that has a non-empty RequestedResources.planObsConfig (the configurations
+     * live at https://planobs.jive.eu/&lt;planObsConfig&gt;), save each pdf into the latex
+     * working directory and return them so they are appended to the summary pdf via
+     * \\includepdf commands written by writePlanObsSectionTex.
+     * @param proposal the proposal whose observations are checked for planObsConfig
+     * @return the PlanObs pdf files saved in the latex working directory (empty for now)
+     */
+    private List<File> fetchPlanObsOutput(ObservingProposal proposal) {
+        // TODO: for each Observation in proposal.getObservations() with a non-empty
+        //   obs.getRequestedResources().getPlanObsConfig(), download the PlanObs pdf
+        //   export into the latex working directory and collect the files here.
+        return Collections.emptyList();
     }
 
     //********************** IMPORT ***************************

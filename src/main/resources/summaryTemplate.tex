@@ -1,0 +1,118 @@
+% This is a LaTeX template for the single "summary" pdf of a proposal.
+% It contains the proposal overview (generated into "overview.tex" at
+% compilation), the scientific and technical justifications (compiled inline,
+% as in mainTemplate.tex) and, eventually, appended PlanObs pdf output via
+% "planObsSection.tex" (generated at compilation, may be empty).
+%
+% The preamble mirrors mainTemplate.tex so that user-supplied justification
+% text compiles identically here.
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+\documentclass[11pt,a4paper,twoside]{article}
+%
+\usepackage[textwidth=17.5cm,textheight=25cm,headheight=14pt]{geometry}
+\usepackage{graphicx}
+\usepackage{subfig}
+\usepackage{wrapfig}
+\usepackage{fancyhdr}
+\usepackage[square,numbers,super]{natbib}
+\usepackage{url}
+\usepackage{upgreek}
+\usepackage{xspace}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{pdftexcmds}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{pdfpages}
+\usepackage[table]{xcolor}
+\usepackage{hyperref}
+
+\input{astronomyJournalAbbreviations}
+
+% latex working directory is created as a child of where the images are stored %
+\graphicspath{{../}}
+
+% condense the line separation between bibitems
+\setlength{\bibsep}{1pt plus 0.3ex}
+
+%%%%%%%% Custom "insert figure" commands %%%%%%
+\newcommand{\onefigure}[3][.5]{%
+    \begin{figure}[ht]
+    \centering
+    \includegraphics[width=#1\textwidth]{#2}
+    \caption{#3}
+    \label{fig:#2}
+    \end{figure}
+}
+
+\newcommand{\twofigures}[4][.5]{%
+    \begin{figure}[ht]
+    \centering
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#2}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#3}}
+    \caption{#4}
+    \label{fig:#2}
+    \end{figure}
+}
+
+\newcommand{\threefigures}[5][.33]{%
+    \begin{figure}[ht]
+    \centering
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#2}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#3}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#4}}
+    \caption{#5}
+    \label{fig:#2}
+    \end{figure}
+}
+
+\newcommand{\fourfigures}[6][.5]{%
+    \begin{figure}[ht]
+    \centering
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#2}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#3}}\\
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#4}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#5}}
+    \caption{#6}
+    \label{fig:#2}
+    \end{figure}
+}
+
+\newcommand{\textwrapfigure}[4][.5]{%
+    \begin{wrapfigure}{#4}{#1\textwidth}
+    \centering
+    \includegraphics[width=#1\textwidth]{#2}
+    \caption{#3}
+    \label{fig:#2}
+    \end{wrapfigure}
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+% Header file created on compilation
+    \input{justificationsHeader}
+
+% Overview file created on compilation
+    \input{overview}
+    \clearpage
+
+% Justification files created on compilation
+    \section*{Scientific Justification}
+    \input{scientificJustification}
+
+    \section*{Technical Justification}
+    \input{technicalJustification}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% Bibliography file created on compilation; empty if the proposal has no .bib file
+    \input{bibliography}
+
+% PlanObs output section created on compilation; empty until PlanObs pdf output
+% is fetched, then it contains \includepdf commands to append that output.
+    \input{planObsSection}
+
+\end{document}

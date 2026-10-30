@@ -562,6 +562,17 @@ public class JustificationsResource extends ObjectResourceBase {
      * @return ProcessBuilder of the 'latexmk' command with desired options
      */
     private ProcessBuilder getLatexmkProcessBuilder(String filePath) {
+        return getLatexmkProcessBuilder(filePath, jobName);
+    }
+
+    /**
+     * Convenience function to create the ProcessBuilder for 'latexmk' with a chosen job name
+     *
+     * @param filePath  String containing the path-filename of the source *.tex file to compile
+     * @param jobName output base name for the latexmk job
+     * @return ProcessBuilder of the 'latexmk' command with desired options
+     */
+    ProcessBuilder getLatexmkProcessBuilder(String filePath, String jobName) {
         return new ProcessBuilder(
                 "latexmk",
                 "-cd", //change directory into the source subdirectory
@@ -580,7 +591,7 @@ public class JustificationsResource extends ObjectResourceBase {
      * @param searchStr String to search
      * @return List of Strings containing distinct warnings
      */
-    private List<String> findLatexWarnings(String searchStr) {
+    List<String> findLatexWarnings(String searchStr) {
         Matcher matcher = Pattern
                 .compile("^LaTeX Warning.*$", Pattern.MULTILINE)
                 .matcher(searchStr);
@@ -599,7 +610,7 @@ public class JustificationsResource extends ObjectResourceBase {
      * @param searchStr String to search
      * @return List of Strings containing distinct warnings
      */
-    private List<String> findNatBibWarnings(String searchStr) {
+    List<String> findNatBibWarnings(String searchStr) {
         Matcher matcher = Pattern
                 .compile("^Package natbib Warning.*\\s.*\\.$", Pattern.MULTILINE)
                 .matcher(searchStr);
@@ -618,7 +629,7 @@ public class JustificationsResource extends ObjectResourceBase {
      * @return List of Strings containing distinct errors
      * @throws FileNotFoundException thrown by Scanner constructor if the input file does not exist
      */
-    private List<String> scanLogForErrors(File file)
+    List<String> scanLogForErrors(File file)
             throws FileNotFoundException {
         List<String> list = new ArrayList<>();
         Scanner scanner = new Scanner(file);
@@ -641,7 +652,7 @@ public class JustificationsResource extends ObjectResourceBase {
         return list.stream().distinct().toList();
     }
 
-    private String scanLogForPageNumber(File file) throws WebApplicationException {
+    String scanLogForPageNumber(File file) throws WebApplicationException {
         try {
             Scanner scanner = new Scanner(file);
             while (scanner.hasNextLine()) {
@@ -668,7 +679,7 @@ public class JustificationsResource extends ObjectResourceBase {
         }
     }
 
-    private List<String> scanBibTexLogForDetails(String searchStr) throws WebApplicationException {
+    List<String> scanBibTexLogForDetails(String searchStr) throws WebApplicationException {
         Matcher matcher = Pattern
                 .compile("^I was expecting .*$", Pattern.MULTILINE)
                 .matcher(searchStr);
@@ -687,7 +698,7 @@ public class JustificationsResource extends ObjectResourceBase {
      * @param proposalCode Long proposal id
      * @throws WebApplicationException if either the Justification does not exist or the format is not LATEX
      */
-    private void justificationIsLatex(Long proposalCode)
+    void justificationIsLatex(Long proposalCode)
             throws WebApplicationException
     {
         Justification scientific = getWhichJustification(proposalCode, "scientific");
