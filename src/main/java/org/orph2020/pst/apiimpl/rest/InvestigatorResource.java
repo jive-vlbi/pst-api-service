@@ -1,15 +1,22 @@
 package org.orph2020.pst.apiimpl.rest;
 
+import io.quarkus.logging.Log;
+import io.quarkus.mailer.MailTemplate;
+import io.quarkus.qute.CheckedTemplate;
+import io.smallrye.mutiny.Uni;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.ivoa.dm.proposal.prop.Investigator;
 import org.ivoa.dm.proposal.prop.InvestigatorKind;
 import org.ivoa.dm.proposal.prop.ObservingProposal;
+import org.ivoa.dm.proposal.prop.Person;
 import org.jboss.resteasy.reactive.RestQuery;
 import org.orph2020.pst.apiimpl.CurrentUserChecks;
+import org.orph2020.pst.common.json.InvestigatorMailData;
 import org.orph2020.pst.common.json.ObjectIdentifier;
 
 import jakarta.persistence.TypedQuery;
@@ -27,6 +34,23 @@ import java.util.List;
 public class InvestigatorResource extends ObjectResourceBase {
     @Inject
     CurrentUserChecks currentUserChecks;
+
+    @Inject
+    SubjectMapResource subjectMapResource;
+
+    @Inject
+    JsonWebToken userInfo;
+
+    @CheckedTemplate
+    static class Templates {
+        public static native
+        MailTemplate.MailTemplateInstance
+        addedToProposal(InvestigatorMailData data);
+
+        public static native
+        MailTemplate.MailTemplateInstance
+        removedFromProposal(InvestigatorMailData data);
+    }
 
     private Investigator findInvestigatorFromList(List<Investigator> investigators, long id) {
         return investigators
@@ -102,7 +126,38 @@ public class InvestigatorResource extends ObjectResourceBase {
         } else {
             currentUserChecks.assertCurrentUserIsInvestigator(proposalCode);
         }
-        return addNewChildObject(proposal, investigator, proposal::addToInvestigators);
+        Investigator newInvestigator = addNewChildObject(proposal, investigator, proposal::addToInvestigators);
+        try {
+            notifyNewInvestigator(proposal, investigator);
+        } catch (RuntimeException e) {
+            // a failure to send the notification email must not undo adding the investigator
+            Log.error("new investigator mail failed", e);
+        }
+        return newInvestigator;
+    }
+
+    private void notifyNewInvestigator(ObservingProposal proposal, Investigator investigator) {
+        Person person = findObject(Person.class, investigator.getPerson().getId());
+        String email = person.getEMail();
+        if (email.isBlank()) {
+            Log.warn("no email address for investigator " + person.getFullName() + " - notification not sent");
+            return;
+        }
+
+        Person inviter = subjectMapResource.subjectMap(userInfo.getSubject()).getPerson();
+
+        InvestigatorMailData mailData =
+                new InvestigatorMailData(proposal, person, investigator.getType(), inviter.getFullName());
+
+        Uni<Void> mail = Templates.addedToProposal(mailData)
+                .to(email)
+                .subject("You have been added to proposal '" + proposal.getTitle() + "'")
+                .send();
+
+        mail.subscribe().with(
+                item -> Log.info("new investigator mail sent"),
+                error -> Log.error("new investigator mail failed", error)
+        );
     }
 
     @DELETE
@@ -126,8 +181,38 @@ public class InvestigatorResource extends ObjectResourceBase {
         }
 
         observingProposal.removeFromInvestigators(investigator);
+        try {
+            notifyRemovedInvestigator(observingProposal, investigator);
+        } catch (RuntimeException e) {
+            // a failure to send the notification email must not undo removing the investigator
+            Log.error("removed investigator mail failed", e);
+        }
 
         return emptyResponse204();
+    }
+
+    private void notifyRemovedInvestigator(ObservingProposal proposal, Investigator investigator) {
+        Person person = findObject(Person.class, investigator.getPerson().getId());
+        String email = person.getEMail();
+        if (email.isBlank()) {
+            Log.warn("no email address for investigator " + person.getFullName() + " - notification not sent");
+            return;
+        }
+
+        Person remover = subjectMapResource.subjectMap(userInfo.getSubject()).getPerson();
+
+        InvestigatorMailData mailData =
+                new InvestigatorMailData(proposal, person, investigator.getType(), remover.getFullName());
+
+        Uni<Void> mail = Templates.removedFromProposal(mailData)
+                .to(email)
+                .subject("You have been removed from proposal '" + proposal.getTitle() + "'")
+                .send();
+
+        mail.subscribe().with(
+                item -> Log.info("removed investigator mail sent"),
+                error -> Log.error("removed investigator mail failed", error)
+        );
     }
 
 
