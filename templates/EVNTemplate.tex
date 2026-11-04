@@ -1,0 +1,113 @@
+% This is a LaTeX template for the science and technical justifications of a European VLBI Network 
+% observing proposal, following the initial instructions by the Polaris developers and adjusted to the 
+% needs of the EVN.
+% 
+% It is the developer's intention that Polaris users simply provide the text for both scientific
+% and technical justifications, decorated with minimal LaTex command calls to insert figures and
+% citations. We recommend that any tables are included as figures, but we don't impose that as a
+% restriction.
+%
+% To insert figures into their Justifications document users can use the provided, custom
+% functions, or could use their own. In either case, the image files that the figures refer to
+% must be uploaded by the user.
+
+% Users are expected to provide a bibliography file and use the normal syntax for LaTex citations
+% in their text i.e., "~\cite{namedReference}".
+%
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% 
+\documentclass[11pt,a4paper,twoside]{article}
+%
+\usepackage[textwidth=17.5cm,textheight=25cm,headheight=14pt]{geometry}
+\usepackage{graphicx}
+\usepackage{subfig}
+\usepackage{wrapfig}
+\usepackage{fancyhdr}
+\usepackage[square,numbers,super]{natbib}
+\usepackage{url}
+
+\input{astronomyJournalAbbreviations}
+
+% latex working directory is created as a child of where the images are stored %
+\graphicspath{{../}}
+
+% condense the line separation between bibitems
+\setlength{\bibsep}{1pt plus 0.3ex}
+
+%%%%%%%% Custom "insert figure" commands %%%%%%
+\newcommand{\onefigure}[3][.5]{%
+    \begin{figure}[ht]
+    \centering
+    \includegraphics[width=#1\textwidth]{#2}
+    \caption{#3}
+    \label{fig:#2}
+    \end{figure}
+}
+
+\newcommand{\twofigures}[4][.5]{%
+    \begin{figure}[ht]
+    \centering
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#2}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#3}}
+    \caption{#4}
+    \label{fig:#2}
+    \end{figure}
+}
+
+\newcommand{\threefigures}[5][.33]{%
+    \begin{figure}[ht]
+    \centering
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#2}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#3}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#4}}
+    \caption{#5}
+    \label{fig:#2}
+    \end{figure}
+}
+
+\newcommand{\fourfigures}[6][.5]{%
+    \begin{figure}[ht]
+    \centering
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#2}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#3}}\\
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#4}}
+    \subfloat[]{\includegraphics[width=#1\textwidth]{#5}}
+    \caption{#6}
+    \label{fig:#2}
+    \end{figure}
+}
+
+\newcommand{\textwrapfigure}[4][.5]{%
+    \begin{wrapfigure}{#4}{#1\textwidth}
+    \centering
+    \includegraphics[width=#1\textwidth]{#2}
+    \caption{#3}
+    \label{fig:#2}
+    \end{wrapfigure}
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+% Header file created on compilation
+    \input{justificationsHeader}
+
+% Justification files created on compilation
+    \section*{Scientific Justification}
+    \input{scientificJustification}
+
+    \section*{Technical Justification}
+    \input{technicalJustification}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+    \bibliographystyle{polaris}
+% Users are expected to provide a single bibliography file.
+% It will be copied and renamed to "refs.bib" in the working directory on compilation
+    {
+        \footnotesize
+        \bibliography{refs}
+    }
+
+\end{document}
