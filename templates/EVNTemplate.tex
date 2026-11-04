@@ -30,6 +30,7 @@
 \usepackage{xspace}
 \usepackage{amsmath}
 \usepackage{amssymb}
+\usepackage{pdftexcmds}
 
 \input{astronomyJournalAbbreviations}
 
@@ -91,6 +92,23 @@
     \end{wrapfigure}
 }
 
+% Warns if file #1 exceeds the #2-character limit enforced by Polaris on
+% submission. Compares file size in bytes, which equals the character count
+% for ASCII text; non-ASCII characters count as multiple bytes.
+\makeatletter
+\newcommand{\checklimit}[2]{%
+    \IfFileExists{#1}{%
+        \ifnum\pdf@filesize{#1}>#2\relax
+            \PackageWarning{mainTemplate}{#1 probably exceeds the #2-character
+            limit (\pdf@filesize{#1} bytes). Note: this warning counts the number of bytes,
+            which equals the character count for ASCII text; non-ASCII characters
+            count as multiple bytes. The actual limit is on the amount of characters.
+            This is an early warning to check your character count.}
+        \fi
+    }{}%
+}
+\makeatother
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \begin{document}
@@ -99,9 +117,11 @@
 
 % Justification files created on compilation
     \section*{Scientific Justification}
+    \checklimit{scientificJustification.tex}{15000}
     \input{scientificJustification}
 
     \section*{Technical Justification}
+    \checklimit{technicalJustification.tex}{5000}
     \input{technicalJustification}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
