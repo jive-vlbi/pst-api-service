@@ -286,7 +286,7 @@ public class ProposalResource extends ObjectResourceBase {
         currentUserChecks.assertCurrentUserIsInvestigator(proposalCode);
         ObservingProposal proposal = singleObservingProposal(proposalCode);
         boolean valid = true;
-        String info = "Your proposal has passed preliminary checks, please now select modes for your observations.";
+        String info = "Your proposal has passed preliminary checks.";
         StringBuilder warn = new StringBuilder();
         StringBuilder error = new StringBuilder();
 

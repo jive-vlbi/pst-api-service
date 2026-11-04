@@ -3,6 +3,14 @@ plugins {
 }
 version = "1.0.0"
 
+//bundle the PlanObs check script as a classpath resource so prod (native)
+//deployments only need the Python/vlbiplanobs venv, not a separate script file
+sourceSets {
+    main {
+        resources.srcDir("scripts")
+    }
+}
+
 dependencies {
     implementation("io.quarkus:quarkus-mailer")
 
