@@ -3,6 +3,7 @@ package org.orph2020.pst.apiimpl.rest;
  * Created on 16/03/2022 by Paul Harrison (paul.harrison@manchester.ac.uk).
  */
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.TypedQuery;
@@ -76,6 +77,8 @@ public class ProposalResource extends ObjectResourceBase {
 //    UserInfo userInfo; // IMPL it would be nice to use UserInfo
     @Inject
     JustificationsResource justificationsResource;
+    @Inject
+    PlanObsResource planObsResource;
     @Inject
     CurrentUserChecks currentUserChecks;
 
@@ -1693,37 +1696,126 @@ public class ProposalResource extends ObjectResourceBase {
     }
 
     /**
+     * The PlanObs output of one observation: either the generated pdf file saved in the
+     * latex working directory, or a label and error explaining why it could not be made.
+     */
+    private record PlanObsPdf(File file, String label, String error) {
+    }
+
+    /**
      * Writes "planObsSection.tex" into the latex working directory: one \\includepdf command
-     * per PlanObs pdf file returned by fetchPlanObsOutput, so that they are appended to the
-     * end of the summary pdf. Currently a stub as fetchPlanObsOutput returns no files.
+     * per PlanObs pdf produced by fetchPlanObsOutput, so they are appended to the end of the
+     * summary pdf, plus a note for each observation whose PlanObs output could not be made.
      */
     private void writePlanObsSectionTex(ObservingProposal proposal) throws IOException {
         StringBuilder sb = new StringBuilder();
-        List<File> planObsPdfs = fetchPlanObsOutput(proposal);
-        for (File planObsPdf : planObsPdfs) {
-            sb.append("\\includepdf[pages=-]{").append(planObsPdf.getName()).append("}\n");
+        List<PlanObsPdf> planObsOutput = fetchPlanObsOutput(proposal);
+        if (!planObsOutput.isEmpty()) {
+            sb.append("\\clearpage\n");
         }
-        if (planObsPdfs.isEmpty()) {
-            sb.append("% no PlanObs pdf output to append; fetchPlanObsOutput is a stub\n");
+        for (PlanObsPdf output : planObsOutput) {
+            if (output.file() != null) {
+                sb.append("\\clearpage\n\\includepdf[pages=-]{")
+                        .append(output.file().getName()).append("}\n");
+            } else {
+                sb.append("\\paragraph{PlanObs output for '")
+                        .append(latexEsc(output.label()))
+                        .append("' could not be generated: ")
+                        .append(latexEsc(output.error()))
+                        .append("}\n\n");
+            }
+        }
+        if (planObsOutput.isEmpty()) {
+            sb.append("% no observation has a PlanObs configuration; nothing to append\n");
         }
         proposalDocumentStore.writeStringToFile(sb.toString(),
                 proposalDocumentStore.getJustificationsPath(proposal.getId()) + "planObsSection.tex");
     }
 
     /**
-     * Stub: later this will download the PlanObs pdf output for each observation of the
-     * proposal that has a non-empty RequestedResources.planObsConfig (the configurations
-     * live at https://planobs.jive.eu/&lt;planObsConfig&gt;), save each pdf into the latex
-     * working directory and return them so they are appended to the summary pdf via
-     * \\includepdf commands written by writePlanObsSectionTex.
+     * Generate the PlanObs summary pdf of each observation of the proposal that has a
+     * non-empty RequestedResources.planObsConfig, via the planobs_pdf.py script run by
+     * PlanObsResource. Each pdf is saved into the latex working directory and appended to
+     * the summary pdf by writePlanObsSectionTex. Failures do not abort the summary export:
+     * a failure note is written into the document instead.
      * @param proposal the proposal whose observations are checked for planObsConfig
-     * @return the PlanObs pdf files saved in the latex working directory (empty for now)
+     * @return one PlanObsPdf per configured observation, in observation order
      */
-    private List<File> fetchPlanObsOutput(ObservingProposal proposal) {
-        // TODO: for each Observation in proposal.getObservations() with a non-empty
-        //   obs.getRequestedResources().getPlanObsConfig(), download the PlanObs pdf
-        //   export into the latex working directory and collect the files here.
-        return Collections.emptyList();
+    private List<PlanObsPdf> fetchPlanObsOutput(ObservingProposal proposal) {
+        List<Observation> configured = new ArrayList<>();
+        List<String> configs = new ArrayList<>();
+        for (Observation obs : proposal.getObservations()) {
+            String planObsConfig = obs.getRequestedResources() != null
+                    ? obs.getRequestedResources().getPlanObsConfig() : null;
+            if (planObsConfig != null && !planObsConfig.isBlank()) {
+                configured.add(obs);
+                configs.add(planObsConfig);
+            }
+        }
+
+        List<PlanObsPdf> results = new ArrayList<>();
+        if (configured.isEmpty()) {
+            return results;
+        }
+
+        JsonNode scriptOutput;
+        try {
+            //getJustificationsPath is relative to the document store root; the script
+            //runs in the service's working directory so it needs the absolute path
+            File workingDir = proposalDocumentStore.fetchFile(
+                    proposalDocumentStore.getJustificationsPath(proposal.getId()));
+            scriptOutput = planObsResource.runPlanObsPdfScript(configs,
+                    workingDir.getAbsolutePath());
+        } catch (Exception e) {
+            logger.warn("PlanObs pdf generation failed; "
+                    + "the summary pdf will not contain PlanObs output", e);
+            for (Observation obs : configured) {
+                results.add(new PlanObsPdf(null, planObsLabel(obs),
+                        "PlanObs pdf generation unavailable"));
+            }
+            return results;
+        }
+
+        Map<Integer, String> produced = new HashMap<>();
+        for (JsonNode file : scriptOutput.path("files")) {
+            produced.put(file.path("index").asInt(), file.path("file").asText());
+        }
+        Map<Integer, String> failures = new HashMap<>();
+        String scriptError = null;
+        for (JsonNode error : scriptOutput.path("errors")) {
+            int index = error.path("index").asInt();
+            //errors with an out-of-range index are script-level failures (e.g. a
+            //missing output directory) rather than tied to one configuration
+            if (index < 0 || index >= configured.size()) {
+                scriptError = error.path("error").asText();
+            } else {
+                failures.put(index, error.path("error").asText());
+            }
+        }
+
+        String justificationsPath = proposalDocumentStore.getJustificationsPath(proposal.getId());
+        for (int i = 0; i < configured.size(); i++) {
+            Observation obs = configured.get(i);
+            String fileName = produced.get(i);
+            if (fileName != null) {
+                File pdf = proposalDocumentStore.fetchFile(justificationsPath + fileName);
+                if (pdf.exists()) {
+                    results.add(new PlanObsPdf(pdf, planObsLabel(obs), null));
+                    continue;
+                }
+            }
+            results.add(new PlanObsPdf(null, planObsLabel(obs),
+                    failures.getOrDefault(i,
+                            scriptError != null ? scriptError : "no pdf was produced")));
+        }
+        return results;
+    }
+
+    /** A human-readable label for an observation in PlanObs failure notes. */
+    private String planObsLabel(Observation observation) {
+        Target target = observation.getTarget();
+        return target != null && target.getSourceName() != null
+                ? target.getSourceName() : "observation " + observation.getId();
     }
 
     //********************** IMPORT ***************************

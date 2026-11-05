@@ -45,6 +45,11 @@ public class PlanObsResource extends ObjectResourceBase {
     @ConfigProperty(name = "planobs.script-path")
     Optional<String> planObsScriptPath;
 
+    //when unset, the bundled planobs_pdf.py is used; it is extracted next to
+    //planobs_check.py because it imports that script's parsing helpers
+    @ConfigProperty(name = "planobs.pdf-script-path")
+    Optional<String> planObsPdfScriptPath;
+
     @ConfigProperty(name = "planobs.timeout-seconds", defaultValue = "120")
     long planObsTimeoutSeconds;
 
@@ -344,6 +349,74 @@ public class PlanObsResource extends ObjectResourceBase {
             }
         }
         return bundledScriptPath;
+    }
+
+    private volatile String bundledPdfScriptPath;
+
+    private String resolvePdfScriptPath() throws IOException {
+        if (planObsPdfScriptPath.isPresent()) {
+            return planObsPdfScriptPath.get();
+        }
+        if (bundledPdfScriptPath == null) {
+            synchronized (this) {
+                if (bundledPdfScriptPath == null) {
+                    //planobs_pdf.py imports planobs_check.py, so both are extracted
+                    //into the same directory (the script dir is on sys.path)
+                    java.nio.file.Path tempDir =
+                            java.nio.file.Files.createTempDirectory("planobs_scripts");
+                    tempDir.toFile().deleteOnExit();
+                    for (String scriptName : new String[]{"planobs_check.py", "planobs_pdf.py"}) {
+                        java.nio.file.Path script = tempDir.resolve(scriptName);
+                        try (java.io.InputStream in = PlanObsResource.class
+                                .getResourceAsStream("/" + scriptName)) {
+                            Objects.requireNonNull(in,
+                                    "bundled /" + scriptName + " resource is missing");
+                            java.nio.file.Files.copy(in, script,
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        }
+                        script.toFile().deleteOnExit();
+                    }
+                    bundledPdfScriptPath = tempDir.resolve("planobs_pdf.py").toString();
+                }
+            }
+        }
+        return bundledPdfScriptPath;
+    }
+
+    /**
+     * Run 'planobs_pdf.py' over the given stored planObsConfig strings. The script writes
+     * 'planobs_<i>.pdf' into outputDir per config (i = position in the list) and reports
+     * per-config errors inside its JSON output.
+     * @param configs stored planObsConfig strings, one per observation to report on
+     * @param outputDir directory the pdf files are written to (the latex working directory)
+     * @return the script's JSON output: {"files":[{"index":i,"file":...}],"errors":[...]}
+     */
+    JsonNode runPlanObsPdfScript(List<String> configs, String outputDir)
+            throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(
+                List.of(planObsPythonPath, resolvePdfScriptPath(), outputDir));
+        command.addAll(configs);
+        Process process = new ProcessBuilder(command).start();
+
+        // drain both streams concurrently or a full stderr/stdout buffer can block the child
+        CompletableFuture<byte[]> stdout = CompletableFuture.supplyAsync(
+                () -> readFully(process.getInputStream()));
+        CompletableFuture<byte[]> stderr = CompletableFuture.supplyAsync(
+                () -> readFully(process.getErrorStream()));
+
+        if (!process.waitFor(planObsTimeoutSeconds, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new IOException("PlanObs pdf generation timed out after "
+                    + planObsTimeoutSeconds + " seconds");
+        }
+        String out = new String(stdout.join(), StandardCharsets.UTF_8);
+        String err = new String(stderr.join(), StandardCharsets.UTF_8);
+        if (process.exitValue() != 0 || out.isBlank()) {
+            logger.warnf("PlanObs pdf script failed (exit %d): %s", process.exitValue(), err);
+            throw new IOException("PlanObs pdf script failed"
+                    + (err.isBlank() ? "" : ": " + abbreviate(err)));
+        }
+        return mapper.readTree(out);
     }
 
     private JsonNode runPlanObsScript(String planObsConfig)
