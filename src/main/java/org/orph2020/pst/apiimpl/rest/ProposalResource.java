@@ -1360,9 +1360,6 @@ public class ProposalResource extends ObjectResourceBase {
         sb.append(latexHeader("Sources"));
         sb.append(targetsLatexTable(proposal.getTargets()));
 
-        sb.append(latexHeader("Technical goals"));
-        sb.append(technicalGoalsLatexTable(proposal.getTechnicalGoals()));
-
         sb.append(observationsLatex(proposal.getObservations()));
 
         proposalDocumentStore.writeStringToFile(sb.toString(),
@@ -1444,60 +1441,71 @@ public class ProposalResource extends ObjectResourceBase {
         }
     }
 
-    private String technicalGoalsLatexTable(List<TechnicalGoal> technicalGoals) {
+    /** A bold unnumbered mini-heading for use inside a subsubsection (above a table). */
+    private String miniHeading(String text) {
+        return "\\medskip\\par\\noindent\\textbf{" + text + "}\\par\\smallskip\n";
+    }
+
+    /**
+     * A two-column field/value table with bold field names; values must already be
+     * LaTeX-formatted (escaped text or commands such as \\href).
+     */
+    private String fieldValueTable(List<String[]> rows) {
         StringBuilder sb = new StringBuilder();
-        sb.append("\\begin{longtable}{|p{0.7cm}|p{2.3cm}|p{2.3cm}|p{2.3cm}|p{2.3cm}|p{2.3cm}|p{1.5cm}|}\n")
-                .append("\\hline\n")
-                .append("\\rowcolor{gray!20}\n\\textbf{ID} & \\textbf{Angular resolution} & \\textbf{Largest scale} & \\textbf{Sensitivity} & \\textbf{Dynamic range} & \\textbf{Field of view} & \\textbf{Cross hand} \\\\\n")
-                .append("\\hline\n\\endhead\n");
-
-        for(TechnicalGoal technicalGoal : technicalGoals) {
-            PerformanceParameters performance = technicalGoal.getPerformance();
-            sb.append("\\rowcolor{white}\n")
-                    .append(technicalGoal.getId())
-                    .append(" & ")
-                    .append(performance!=null?latexEsc(quantityString(performance.getDesiredAngularResolution())):"Not set")
-                    .append(" & ")
-                    .append(performance!=null?latexEsc(quantityString(performance.getDesiredLargestScale())):"Not set")
-                    .append(" & ")
-                    .append(performance!=null?latexEsc(quantityString(performance.getDesiredSensitivity())):"Not set")
-                    .append(" & ")
-                    .append(performance!=null?latexEsc(quantityString(performance.getDesiredDynamicRange())):"Not set")
-                    .append(" & ")
-                    .append(technicalGoal.getCorrelatorParameters()!=null?latexEsc(quantityString(technicalGoal.getCorrelatorParameters().getFieldOfView())):"?")
-                    .append(" & ")
-                    .append(technicalGoal.getCorrelatorParameters()!=null?(technicalGoal.getCorrelatorParameters().getDoCrossHands()?"Yes":"No"):"?")
-                    .append(" \\\\\n");
-
-            // pulsar gates subtable
-            if (technicalGoal.getCorrelatorParameters() != null
-                    && technicalGoal.getCorrelatorParameters().getPulsarGates() != null
-                    && !technicalGoal.getCorrelatorParameters().getPulsarGates().isEmpty()) {
-                sb.append("\\multicolumn{7}{|l|}{")
-                        .append(pulsarGatesLatexTable(technicalGoal.getCorrelatorParameters().getPulsarGates()))
-                        .append("}\\\\\n");
-            }
-
-            // spectral lines subtable
-            if (technicalGoal.getSpectralLine() != null
-                    && !technicalGoal.getSpectralLine().isEmpty()) {
-                sb.append("\\multicolumn{7}{|l|}{")
-                        .append(spectralLinesLatexTable(technicalGoal.getSpectralLine()))
-                        .append("}\\\\\n");
-            }
-            //no \midrule after the main row or between subtables so they stay
-            //visually attached; one rule after the whole group instead
-            sb.append("\\hline\n");
+        sb.append("\\begin{tabular}{|p{4cm}|p{11cm}|}\n\\hline\n");
+        for (String[] row : rows) {
+            sb.append("\\cellcolor{gray!20}\\textbf{").append(row[0]).append("} & ")
+                    .append(row[1]).append(" \\\\\n\\hline\n");
         }
-        sb.append("\\end{longtable}\n");
+        sb.append("\\end{tabular}\n");
+        return sb.toString();
+    }
+
+    /**
+     * The full technical goal of one observation as a field/value table followed by
+     * flat tables for its pulsar gates and spectral lines. Rendered inside each
+     * observation subsubsection, so a shared goal is printed once per observation.
+     */
+    private String technicalGoalDetailLatex(TechnicalGoal technicalGoal) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(miniHeading("Technical goal"));
+        if (technicalGoal == null) {
+            return sb.append("\\emph{No technical goal set}\n").toString();
+        }
+
+        PerformanceParameters performance = technicalGoal.getPerformance();
+        CorrelatorParameters correlator = technicalGoal.getCorrelatorParameters();
+        sb.append(fieldValueTable(List.of(
+                new String[]{"Angular resolution", performance != null
+                        ? latexEsc(quantityString(performance.getDesiredAngularResolution())) : "Not set"},
+                new String[]{"Largest scale", performance != null
+                        ? latexEsc(quantityString(performance.getDesiredLargestScale())) : "Not set"},
+                new String[]{"Sensitivity", performance != null
+                        ? latexEsc(quantityString(performance.getDesiredSensitivity())) : "Not set"},
+                new String[]{"Dynamic range", performance != null
+                        ? latexEsc(quantityString(performance.getDesiredDynamicRange())) : "Not set"},
+                new String[]{"Field of view", correlator != null
+                        ? latexEsc(quantityString(correlator.getFieldOfView())) : "?"},
+                new String[]{"Cross hand", correlator != null
+                        ? (correlator.getDoCrossHands() ? "Yes" : "No") : "?"}
+        )));
+
+        if (correlator != null && correlator.getPulsarGates() != null
+                && !correlator.getPulsarGates().isEmpty()) {
+            sb.append(miniHeading("Pulsar gates"))
+                    .append(pulsarGatesLatexTable(correlator.getPulsarGates()));
+        }
+        if (technicalGoal.getSpectralLine() != null
+                && !technicalGoal.getSpectralLine().isEmpty()) {
+            sb.append(miniHeading("Spectral lines"))
+                    .append(spectralLinesLatexTable(technicalGoal.getSpectralLine()));
+        }
         return sb.toString();
     }
 
     private String pulsarGatesLatexTable(List<PulsarGate> gates) {
         StringBuilder sb = new StringBuilder();
-        sb.append("\\begin{tabular}[t]{|p{4cm}|p{4cm}|p{4cm}|}\n")
-                .append("\\hline\n")
-                .append("\\multicolumn{3}{|l|}{\\textbf{Pulsar gates}}\\\\\n")
+        sb.append("\\begin{tabular}{|p{4cm}|p{4cm}|p{4cm}|}\n")
                 .append("\\hline\n")
                 .append("\\rowcolor{gray!20}\n\\textbf{Phase start} & \\textbf{Phase end} & \\textbf{Number of bins} \\\\\n\\hline\n");
         for (PulsarGate gate : gates) {
@@ -1513,9 +1521,7 @@ public class ProposalResource extends ObjectResourceBase {
 
     private String spectralLinesLatexTable(List<EVNSpectralLine> lines) {
         StringBuilder sb = new StringBuilder();
-        sb.append("\\begin{tabular}[t]{|p{3cm}|p{3cm}|p{3cm}|p{3cm}|}\n")
-                .append("\\hline\n")
-                .append("\\multicolumn{4}{|l|}{\\textbf{Spectral lines}}\\\\\n")
+        sb.append("\\begin{tabular}{|p{3cm}|p{3cm}|p{3cm}|p{3cm}|}\n")
                 .append("\\hline\n")
                 .append("\\rowcolor{gray!20}\n\\textbf{Rest frequency} & \\textbf{Shift} & \\textbf{Range} & \\textbf{Resolution} \\\\\n\\hline\n");
         for (EVNSpectralLine line : lines) {
@@ -1549,9 +1555,7 @@ public class ProposalResource extends ObjectResourceBase {
             return "";
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("\\begin{tabular}[t]{|p{4.5cm}|p{4.5cm}|p{1.5cm}|p{3.5cm}|}\n")
-                .append("\\hline\n")
-                .append("\\multicolumn{4}{|l|}{\\textbf{Time constraints}}\\\\\n")
+        sb.append("\\begin{tabular}{|p{4.5cm}|p{4.5cm}|p{1.5cm}|p{3.5cm}|}\n")
                 .append("\\hline\n")
                 .append("\\rowcolor{gray!20}\n\\textbf{Start} & \\textbf{End} & \\textbf{Exclude range} & \\textbf{Note} \\\\\n\\hline\n");
         for(ObservingConstraint constraint : timings) {
@@ -1595,62 +1599,50 @@ public class ProposalResource extends ObjectResourceBase {
 
         if (!targetObs.isEmpty()) {
             result.append(latexHeader("Target observations"));
-            result.append(targetObservationsLatexTable(targetObs));
+            for (Observation obs : targetObs) {
+                result.append(observationSubsection(obs));
+            }
         }
         if (!calibObs.isEmpty()) {
             result.append(latexHeader("Calibration observations"));
-            result.append(calibrationObservationsLatexTable(calibObs));
+            for (Observation obs : calibObs) {
+                result.append(observationSubsection(obs));
+            }
         }
 
         return result.toString();
     }
 
-    private String targetObservationsLatexTable(List<Observation> observations) {
+    /**
+     * One subsubsection per observation: a field/value table of the observation's own
+     * fields, then its technical goal in full (repeated if shared with other
+     * observations), then a time-constraints table when present.
+     */
+    private String observationSubsection(Observation obs) {
         StringBuilder sb = new StringBuilder();
-        sb.append("\\begin{longtable}{|p{2.3cm}|p{2.3cm}|p{2.3cm}|p{1cm}|p{0.9cm}|p{1cm}|p{3cm}|p{1.5cm}|}\n")
-                .append("\\hline\n")
-                .append("\\rowcolor{gray!20}\n\\textbf{Target} & \\textbf{Phase reference} & \\textbf{Check sources} & \\textbf{\\#multi-phase centers} & \\textbf{Technical goal} & \\textbf{\\#epochs} & \\textbf{Cadence} & \\textbf{PlanObs} \\\\\n")
-                .append("\\hline\n\\endhead\n");
+        String name = celestialTargetNames(Arrays.asList(obs.getTarget()));
+        sb.append("\\subsubsection*{")
+                .append(name.isEmpty() ? "observation " + obs.getId() : name)
+                .append("}\n");
 
-        for (Observation obs : observations) {
-            VlbiObservation vlbi = (VlbiObservation) obs;
+        Monitoring mon = obs.getMonitoring();
+        String epochs = mon != null && mon.getNumberOfEpochs() != null
+                ? String.valueOf(mon.getNumberOfEpochs()) : "";
+        String cadence = mon != null ? latexEsc(mon.getCadenceDescription()) : "";
+        String planObs = planObsLatexCell(obs);
+
+        if (obs instanceof VlbiObservation vlbi) {
             List<Target> mpc = vlbi.getMultiPhaseCenter();
-            Monitoring mon = obs.getMonitoring();
-            sb.append("\\rowcolor{white}\n")
-                    .append(celestialTargetNames(Arrays.asList(obs.getTarget())))
-                    .append(" & ").append(celestialTargetNames(vlbi.getPhaseReference()))
-                    .append(" & ").append(celestialTargetNames(vlbi.getCheckSource()))
-                    .append(" & ").append(mpc != null && mpc.size() != 0? mpc.size() : "")
-                    .append(" & ").append(obs.getTechnicalGoal().getId())
-                    .append(" & ").append(mon != null && mon.getNumberOfEpochs() != null ? mon.getNumberOfEpochs() : "")
-                    .append(" & ").append(mon != null ? latexEsc(mon.getCadenceDescription()) : "")
-                    .append(" & ").append(planObsLatexCell(obs))
-                    .append(" \\\\\n");
-
-            // time constraints subtable
-            if (obs.getConstraints() != null && !obs.getConstraints().isEmpty()) {
-                sb.append("\\multicolumn{8}{|l|}{")
-                        .append(timingWindowsLatex(obs.getConstraints()))
-                        .append("}\\\\\n");
-            }
-            //rule after the whole row-group so subtables stay attached to their row
-            sb.append("\\hline\n");
-        }
-        sb.append("\\end{longtable}\n");
-        return sb.toString();
-    }
-
-    private String calibrationObservationsLatexTable(List<Observation> observations) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("\\begin{longtable}{|p{3cm}|p{2.5cm}|p{1.5cm}|p{1.2cm}|p{3.5cm}|p{1.5cm}|}\n")
-                .append("\\hline\n")
-                .append("\\rowcolor{gray!20}\n\\textbf{Intents} & \\textbf{Target} & \\textbf{Technical goal} & \\textbf{\\#epochs} & \\textbf{Cadence} & \\textbf{PlanObs} \\\\\n")
-                .append("\\hline\n\\endhead\n");
-
-        for (Observation obs : observations) {
-            CalibrationObservation calib = (CalibrationObservation) obs;
-            Monitoring mon = obs.getMonitoring();
-
+            sb.append(fieldValueTable(List.of(
+                    new String[]{"Phase reference", celestialTargetNames(vlbi.getPhaseReference())},
+                    new String[]{"Check sources", celestialTargetNames(vlbi.getCheckSource())},
+                    new String[]{"\\#multi-phase centers",
+                            mpc != null && !mpc.isEmpty() ? String.valueOf(mpc.size()) : ""},
+                    new String[]{"\\#epochs", epochs},
+                    new String[]{"Cadence", cadence},
+                    new String[]{"PlanObs", planObs}
+            )));
+        } else if (obs instanceof CalibrationObservation calib) {
             // build intents string
             StringBuilder intents = new StringBuilder();
             if (calib.getIntents() != null) {
@@ -1659,26 +1651,20 @@ public class ProposalResource extends ObjectResourceBase {
                     intents.append(intent.value());
                 }
             }
-
-            sb.append("\\rowcolor{white}\n")
-                    .append(latexEsc(intents.toString()))
-                    .append(" & ").append(celestialTargetNames(Arrays.asList(obs.getTarget())))
-                    .append(" & ").append(obs.getTechnicalGoal().getId())
-                    .append(" & ").append(mon != null && mon.getNumberOfEpochs() != null ? mon.getNumberOfEpochs() : "")
-                    .append(" & ").append(mon != null ? latexEsc(mon.getCadenceDescription()) : "")
-                    .append(" & ").append(planObsLatexCell(obs))
-                    .append(" \\\\\n");
-
-            // time constraints subtable
-            if (obs.getConstraints() != null && !obs.getConstraints().isEmpty()) {
-                sb.append("\\multicolumn{6}{|l|}{")
-                        .append(timingWindowsLatex(obs.getConstraints()))
-                        .append("}\\\\\n");
-            }
-            //rule after the whole row-group so subtables stay attached to their row
-            sb.append("\\hline\n");
+            sb.append(fieldValueTable(List.of(
+                    new String[]{"Intents", latexEsc(intents.toString())},
+                    new String[]{"\\#epochs", epochs},
+                    new String[]{"Cadence", cadence},
+                    new String[]{"PlanObs", planObs}
+            )));
         }
-        sb.append("\\end{longtable}\n");
+
+        sb.append(technicalGoalDetailLatex(obs.getTechnicalGoal()));
+
+        String timings = timingWindowsLatex(obs.getConstraints());
+        if (!timings.isEmpty()) {
+            sb.append(miniHeading("Time constraints")).append(timings);
+        }
         return sb.toString();
     }
 
