@@ -1045,7 +1045,7 @@ public class ProposalResource extends ObjectResourceBase {
                     .append(mon != null && mon.getNumberOfEpochs() != null ? mon.getNumberOfEpochs() : "").append(tableDelim)
                     .append(mon != null ? htmlEsc(mon.getCadenceDescription()) : "").append(tableDelim)
                     .append(obs.getRequestedResources() != null && obs.getRequestedResources().getPlanObsConfig() != null && !obs.getRequestedResources().getPlanObsConfig().isEmpty()
-                        ? "<a href=\"https://planobs-test.jive.eu/" + htmlEsc(obs.getRequestedResources().getPlanObsConfig()) + "\">link</a>"
+                        ? "<a href=\"https://planobs.jive.eu/" + htmlEsc(obs.getRequestedResources().getPlanObsConfig()) + "\">link</a>"
                         : "")
                     .append(endRow);
 
@@ -1091,7 +1091,7 @@ public class ProposalResource extends ObjectResourceBase {
                     .append(mon != null && mon.getNumberOfEpochs() != null ? mon.getNumberOfEpochs() : "").append(tableDelim)
                     .append(mon != null ? htmlEsc(mon.getCadenceDescription()) : "").append(tableDelim)
                     .append(obs.getRequestedResources() != null && obs.getRequestedResources().getPlanObsConfig() != null && !obs.getRequestedResources().getPlanObsConfig().isEmpty()
-                        ? "<a href=\"https://planobs-test.jive.eu/" + htmlEsc(obs.getRequestedResources().getPlanObsConfig()) + "\">link</a>"
+                        ? "<a href=\"https://planobs.jive.eu/" + htmlEsc(obs.getRequestedResources().getPlanObsConfig()) + "\">link</a>"
                         : "")
                     .append(endRow);
 
@@ -1573,7 +1573,7 @@ public class ProposalResource extends ObjectResourceBase {
         if (obs.getRequestedResources() != null
                 && obs.getRequestedResources().getPlanObsConfig() != null
                 && !obs.getRequestedResources().getPlanObsConfig().isEmpty()) {
-            return "\\href{https://planobs-test.jive.eu/"
+            return "\\href{https://planobs.jive.eu/"
                     + obs.getRequestedResources().getPlanObsConfig() + "}{link}";
         }
         return "";
