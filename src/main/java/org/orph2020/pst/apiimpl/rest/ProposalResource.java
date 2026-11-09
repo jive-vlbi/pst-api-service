@@ -25,6 +25,8 @@ import org.jboss.resteasy.reactive.multipart.FileUpload;
 import org.orph2020.pst.common.json.ObjectIdentifier;
 import org.orph2020.pst.common.json.ProposalCycleSynopsis;
 import org.orph2020.pst.common.json.ProposalSynopsis;
+import org.orph2020.pst.common.json.SubmissionInfo;
+import org.orph2020.pst.common.json.SubmittedProposalSynopsis;
 import org.orph2020.pst.apiimpl.CurrentUserChecks;
 
 import jakarta.annotation.security.RolesAllowed;
@@ -108,7 +110,45 @@ public class ProposalResource extends ObjectResourceBase {
                     new ProposalSynopsis((long) r[0], (String) r[1], (String) r[2], (ProposalKind) r[3])
             );
         }
+        populateSubmissions(result);
         return result;
+    }
+
+    private String reviewStatus(SubmittedProposal prop) {
+        String status = "Awaiting";
+        if(!prop.getReviews().isEmpty())
+            status = "In review";
+        if(prop.getSuccessful())
+            status = "Success";
+        return status;
+    }
+
+    private void populateSubmissions(List<ProposalSynopsis> synopses) {
+        if (synopses.isEmpty()) {
+            return;
+        }
+        List<Long> ids = synopses.stream().map(synopsis -> synopsis.code).toList();
+        Query query = em.createQuery(
+                "select r.proposal._id, c._id, c.title, s "
+                        + "from ProposalCycle c "
+                        + "join c.submittedProposals s "
+                        + "join s.relatedProposals r "
+                        + "where r.proposal._id in :ids");
+        query.setParameter("ids", ids);
+        Map<Long, ProposalSynopsis> byId = new HashMap<>();
+        for (ProposalSynopsis synopsis : synopses) {
+            byId.put(synopsis.code, synopsis);
+        }
+        List<Object[]> rows = query.getResultList();
+        for (Object[] row : rows) {
+            ProposalSynopsis synopsis = byId.get((Long) row[0]);
+            if (synopsis != null) {
+                SubmittedProposal submitted = (SubmittedProposal) row[3];
+                synopsis.submissions.add(new SubmissionInfo(
+                        submitted.getId(), (long) row[1], (String) row[2],
+                        submitted.getSubmissionDate(), reviewStatus(submitted)));
+            }
+        }
     }
 
     private ProposalSynopsis createSynopsisFromProposal(ObservingProposal proposal) {
@@ -181,6 +221,44 @@ public class ProposalResource extends ObjectResourceBase {
     {
         currentUserChecks.assertCurrentUserIsInvestigator(proposalCode);
         return singleObservingProposal(proposalCode);
+    }
+
+    @GET
+    @Operation(summary = "get the submission status(es) of the proposal specified by 'proposalCode' - the list of its active submissions to observing cycles; an empty list means the proposal is not submitted")
+    @APIResponse(
+            responseCode = "200",
+            description = "the list of active submissions of the specified proposal"
+    )
+    @Path(proposalRoot + "/submissionStatus")
+    @RolesAllowed("default-roles-orppst")
+    public List<SubmittedProposalSynopsis> getProposalSubmissionStatus(@PathParam("proposalCode") Long proposalCode)
+            throws WebApplicationException
+    {
+        currentUserChecks.assertCurrentUserIsInvestigator(proposalCode);
+
+        Query query = em.createQuery(
+                "select c._id, s from ProposalCycle c "
+                        + "join c.submittedProposals s "
+                        + "join s.relatedProposals r "
+                        + "where r.proposal._id = :pid");
+        query.setParameter("pid", proposalCode);
+        List<Object[]> results = query.getResultList();
+
+        List<SubmittedProposalSynopsis> submissionStatus = new ArrayList<>();
+        for (Object[] r : results) {
+            SubmittedProposal prop = (SubmittedProposal) r[1];
+            submissionStatus.add(new SubmittedProposalSynopsis(
+                    prop.getId(),
+                    prop.getTitle(),
+                    prop.getSummary(),
+                    prop.getKind(),
+                    proposalCode,
+                    (long) r[0],
+                    prop.getSubmissionDate(),
+                    reviewStatus(prop)
+            ));
+        }
+        return submissionStatus;
     }
 
     @POST
