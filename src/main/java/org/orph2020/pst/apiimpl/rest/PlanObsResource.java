@@ -163,6 +163,21 @@ public class PlanObsResource extends ObjectResourceBase {
         for (JsonNode warning : planObs.path("warnings")) {
             warn.add(warning.asText());
         }
+
+        //selected stations the script had to exclude, grouped by reason
+        //(e.g. 'band not available', 'not real-time capable', 'unknown station')
+        Map<String, SortedSet<String>> excludedByReason = new TreeMap<>();
+        for (Iterator<Map.Entry<String, JsonNode>> it =
+                planObs.path("excludedStations").fields(); it.hasNext(); ) {
+            Map.Entry<String, JsonNode> excluded = it.next();
+            excludedByReason.computeIfAbsent(
+                            excluded.getValue().asText(), r -> new TreeSet<>())
+                    .add(excluded.getKey());
+        }
+        excludedByReason.forEach((reason, stations) -> warn.add(
+                "Stations excluded from the PlanObs computation (" + reason
+                        + "): " + String.join(", ", stations) + "."));
+
         for (JsonNode station : planObs.path("stations")) {
             if (!AVAILABLE_STATIONS.contains(station.asText())) {
                 externalStations.add(station.asText());
