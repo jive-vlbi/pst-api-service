@@ -76,6 +76,10 @@ public class PlanObsResource extends ObjectResourceBase {
 
     private static final double BAND_MATCH_TOLERANCE = 0.05;
 
+    private static final Set<String> AVAILABLE_STATIONS = Set.of(
+            "Jb1", "Jb2", "Wb", "Ef", "Mc", "Nt", "O8", "O6", "Sh", "T6", "Ur", "Tr", "Mh", "Ys", "Hh", "Wz", "Ro70", "Ro34", "Sm", "Ka", "Ny", "Me", "Cm", "Da", "De", "Kn", "Pi", "Br", "Fd", "Hn", "Kp", "La", "Mk", "Nl", "Ov", "Pt", "Sc", "Gb", "Y27", "Ir", "Kt", "Ky", "Ku", "Kc", "Sr", "Km", "Gt"
+    );
+
     @GET
     @Path("check")
     @Operation(summary = "check each observation's PlanObs configuration against its " +
@@ -86,13 +90,21 @@ public class PlanObsResource extends ObjectResourceBase {
         ObservingProposal proposal = findObject(ObservingProposal.class, proposalCode);
 
         List<PlanObsCheck.ObservationCheck> checks = new ArrayList<>();
+        Set<String> externalStations = new TreeSet<>();
         for (Observation observation : proposal.getObservations()) {
-            checks.add(checkObservation(observation));
+            checks.add(checkObservation(observation, externalStations));
         }
-        return new PlanObsCheck(proposalCode, checks);
+        PlanObsCheck result = new PlanObsCheck(proposalCode, checks);
+        if (!externalStations.isEmpty()) {
+            result.warnings = List.of(
+                    "The following stations need an external proposal to be requested: "
+                            + String.join(", ", externalStations) + ".");
+        }
+        return result;
     }
 
-    private PlanObsCheck.ObservationCheck checkObservation(Observation observation)
+    private PlanObsCheck.ObservationCheck checkObservation(Observation observation,
+                                                         Set<String> externalStations)
             throws WebApplicationException {
         PlanObsCheck.ObservationCheck check = new PlanObsCheck.ObservationCheck();
         check.observationId = observation.getId();
@@ -150,6 +162,11 @@ public class PlanObsResource extends ObjectResourceBase {
         }
         for (JsonNode warning : planObs.path("warnings")) {
             warn.add(warning.asText());
+        }
+        for (JsonNode station : planObs.path("stations")) {
+            if (!AVAILABLE_STATIONS.contains(station.asText())) {
+                externalStations.add(station.asText());
+            }
         }
 
         checkBand(goal, planObs, error);
