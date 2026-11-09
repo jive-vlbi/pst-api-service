@@ -64,7 +64,7 @@ def _obs_params(entries: dict) -> dict:
                       if observation._STATIONS[ant].has_band(band)
                       and (not e_evn or observation._STATIONS[ant].real_time))
     excluded = {ant: ('not real-time capable' if e_evn and not observation._STATIONS[ant].real_time
-                      else 'no band')
+                      else 'band not available')
                 for ant in all_selected if ant not in stations}
     excluded.update({str(ant): 'unknown station' for ant in raw_selected
                      if isinstance(ant, str) and ant not in all_selected})
