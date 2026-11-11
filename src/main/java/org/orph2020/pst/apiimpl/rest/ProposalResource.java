@@ -92,13 +92,6 @@ public class ProposalResource extends ObjectResourceBase {
     private static final String targetsRoot = proposalRoot + "/targets";
     private static final String fieldsRoot = proposalRoot + "/fields";
 
-    // needed for import
-    @Inject
-    PersonResource personResource;
-
-    @Inject
-    OrganizationResource organizationResource;
-
     //needed for import.
     @Inject
     SupportingDocumentResource supportingDocumentResource;
@@ -1932,11 +1925,11 @@ public class ProposalResource extends ObjectResourceBase {
     @Consumes(MediaType.APPLICATION_JSON)
     @Transactional(rollbackOn = {WebApplicationException.class})
     @RolesAllowed("default-roles-orppst")
-    public ObservingProposal importProposal(ObservingProposal importProposal) {
+    public JsonNode importProposal(ObservingProposal importProposal) {
         if(importProposal==null){
             throw new WebApplicationException("No file uploaded",400);
         }
-        return persistImportedProposal(importProposal);
+        return persistImported(importProposal);
     }
 
     @POST
@@ -1949,16 +1942,33 @@ public class ProposalResource extends ObjectResourceBase {
         if(importProposal==null || importProposal.isNull()){
             throw new WebApplicationException("No file uploaded",400);
         }
+        logger.info("import-std: transforming standard ProposalDM JSON");
+        ObservingProposal imported;
         try {
-            logger.info("import-std: transforming standard ProposalDM JSON");
-            ObservingProposal imported = standardProposalMapper.fromStandardModel(importProposal);
+            imported = standardProposalMapper.fromStandardModel(importProposal);
+        } catch (WebApplicationException wae) {
+            throw wae;
+        } catch (Throwable t) {
+            logger.error("import-std: transform failed", t);
+            throw new WebApplicationException("import-std transform failed: " + t.getMessage(), 500);
+        }
+        return persistImported(imported);
+    }
 
+    /**
+     * Shared import tail for both import endpoints: clone the proposal, resolve
+     * investigator persons against the database by email, persist, notify the
+     * imported investigators and serialize the result while the persistence
+     * context is still open.
+     */
+    private JsonNode persistImported(ObservingProposal imported) {
+        try {
             ObservingProposal newProposal;
             Person importer;
             synchronized (MODEL_CONTEXT_LOCK) {
                 new ProposalManagementModel().createContext();
                 newProposal = new ObservingProposal(imported);
-                importer = resolveStdImportPersons(newProposal);
+                importer = resolveImportPersons(newProposal);
                 newProposal.updateClonedReferences();
             }
             ObservingProposal result = finishImport(newProposal, imported.getTitle());
@@ -1970,23 +1980,23 @@ public class ProposalResource extends ObjectResourceBase {
             return ProposalManagementModel.jsonMapper().valueToTree(result);
         } catch (WebApplicationException wae) {
             if (wae.getResponse().getStatus() >= 500) {
-                logger.error("import-std failed", wae);
+                logger.error("import failed", wae);
             }
             throw wae;
         } catch (Throwable t) {
-            logger.error("import-std failed", t);
-            throw new WebApplicationException("import-std failed: " + t.getMessage(), 500);
+            logger.error("import failed", t);
+            throw new WebApplicationException("import failed: " + t.getMessage(), 500);
         }
     }
 
     /**
-     * Resolve investigators' persons against the database for a standard-model
-     * import: persons are only looked up (matched on email), never created;
+     * Resolve investigators' persons against the database for an import:
+     * persons are only looked up (matched on email), never created;
      * investigators without a matching person are dropped. The importing user
      * is always added to the proposal as a PI.
      * @return the importing user's Person
      */
-    private Person resolveStdImportPersons(ObservingProposal newProposal) {
+    private Person resolveImportPersons(ObservingProposal newProposal) {
         HashMap<String, Person> existingPeopleMap = new HashMap<>();
         for (Person p : em.createQuery("SELECT p FROM Person p WHERE p.deleted = false", Person.class).getResultList()) {
             String email = p.getEMail();
@@ -2007,7 +2017,7 @@ public class ProposalResource extends ObjectResourceBase {
                 i.setPerson(match);
                 investigators.add(i);
             } else {
-                logger.infof("import-std: dropping investigator '%s' (%s) - no matching person in database",
+                logger.infof("import: dropping investigator '%s' (%s) - no matching person in database",
                         person == null ? "?" : person.getFullName(), email);
             }
         }
@@ -2038,7 +2048,7 @@ public class ProposalResource extends ObjectResourceBase {
         boolean hasContactAuthor = investigators.stream().anyMatch(i -> i.getIsContactAuthor());
         mine.setIsContactAuthor(!hasContactAuthor);
         investigators.add(mine);
-        logger.info("import-std: added importing user as PI");
+        logger.info("import: added importing user as PI");
         return currentUser;
     }
 
@@ -2055,73 +2065,10 @@ public class ProposalResource extends ObjectResourceBase {
             try {
                 investigatorResource.notifyNewInvestigator(proposal, i);
             } catch (RuntimeException e) {
-                logger.error("import-std: failed to notify investigator "
+                logger.error("import: failed to notify investigator "
                         + i.getPerson().getFullName(), e);
             }
         }
-    }
-
-    private ObservingProposal persistImportedProposal(ObservingProposal importProposal) {
-        ObservingProposal newProposal;
-        synchronized (MODEL_CONTEXT_LOCK) {
-            new ProposalManagementModel().createContext();
-            newProposal = new ObservingProposal(importProposal);
-
-            //List of existing organisations
-            List<ObjectIdentifier> orgIds = organizationResource.getOrganizations();
-            HashMap<String, Organization> existingOrganizationsMap = new HashMap<>();
-            for (ObjectIdentifier oi: orgIds) {
-                Organization organizationToAdd = organizationResource.getOrganization(oi.dbid);
-                existingOrganizationsMap.put(organizationToAdd.getName(), organizationToAdd);
-            }
-
-            //List of existing people
-            HashMap<String, Person> existingPeopleMap = new HashMap<>();
-            for (Person personToAdd : em.createQuery("SELECT p FROM Person p WHERE p.deleted = false", Person.class).getResultList()) {
-                String existingEmail = personToAdd.getEMail();
-                if (existingEmail != null && !existingEmail.trim().isEmpty()) {
-                    existingPeopleMap.put(existingEmail.trim().toLowerCase(Locale.ROOT), personToAdd);
-                }
-            }
-
-            //Compare people and organisations to what's in the database only add new org is adding a new person
-            List<Investigator> investigators = newProposal.getInvestigators();
-            for (Investigator i : investigators) {
-                Person person = i.getPerson();
-                String importedEmail = person.getEMail();
-                if (importedEmail == null || importedEmail.trim().isEmpty()) {
-                    throw new WebApplicationException(
-                            "Investigator '" + person.getFullName() + "' has no email address; email is required for import",
-                            400);
-                }
-                String emailKey = importedEmail.trim().toLowerCase(Locale.ROOT);
-
-                //If this person exists, use that record, else add them
-                if(existingPeopleMap.containsKey(emailKey)) {
-                    i.setPerson(existingPeopleMap.get(emailKey));
-                } else {
-                    //If organisation exists, use that record, else add it
-                    Organization organization = person.getHomeInstitute();
-                    if(existingOrganizationsMap.containsKey(organization.getName())) {
-                        person.setHomeInstitute(existingOrganizationsMap.get(organization.getName()));
-                    } else {
-                        logger.info("Adding organisation " + organization.getName());
-                        organization.setXmlId("0");
-                        Organization newOrganization = organizationResource.createOrganization(organization);
-                        person.setHomeInstitute(newOrganization);
-                        existingOrganizationsMap.put(organization.getName(), newOrganization);
-                    }
-                    person.setXmlId("0");
-                    i.setPerson(personResource.createPerson(person));
-                    existingPeopleMap.put(emailKey, i.getPerson());
-                }
-            }
-
-            //update references
-            newProposal.updateClonedReferences();
-        }
-
-        return finishImport(newProposal, importProposal.getTitle());
     }
 
     /**
