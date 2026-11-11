@@ -37,6 +37,8 @@ dependencies {
     testImplementation("io.rest-assured:rest-assured")
     testImplementation("io.quarkus:quarkus-test-security-oidc")
     testImplementation("io.quarkus:quarkus-test-security")
+    // used to check that the export-std endpoint output conforms to the standard ProposalDM schema
+    testImplementation("com.networknt:json-schema-validator:1.5.9")
 
     implementation("uk.ac.starlink:stil:4.1.4")
 

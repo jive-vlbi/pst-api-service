@@ -62,6 +62,9 @@ public class ProposalResource extends ObjectResourceBase {
     @Inject
     ProposalDocumentStore proposalDocumentStore;
 
+    @Inject
+    StandardProposalMapper standardProposalMapper;
+
     public ProposalResource(Logger logger) {
         this.logger = logger;
     }
@@ -99,6 +102,10 @@ public class ProposalResource extends ObjectResourceBase {
     //needed for import.
     @Inject
     SupportingDocumentResource supportingDocumentResource;
+
+    //needed for standard import investigator notifications
+    @Inject
+    InvestigatorResource investigatorResource;
 
 
     private List<ProposalSynopsis> getSynopses(String queryStr) {
@@ -774,6 +781,42 @@ public class ProposalResource extends ObjectResourceBase {
                 .status(Response.Status.OK)
                 .header("Content-Disposition", "attachment;filename=" + "proposal.json")
                 .entity(writeAsJsonString(proposalForExport))
+                .build();
+    }
+
+    @GET
+    @Operation(summary="export a proposal as a zip file containing proposal.json, mapped to the standard upstream IVOA ProposalDM")
+    @Produces(MediaType.APPLICATION_OCTET_STREAM)
+    @Path(proposalRoot+"/export-std")
+    @RolesAllowed("default-roles-orppst")
+    public Response exportProposalStandard(@PathParam("proposalCode")Long proposalCode)
+            throws WebApplicationException, IOException {
+        currentUserChecks.assertCurrentUserIsInvestigator(proposalCode);
+        ObservingProposal proposalForExport = singleObservingProposal(proposalCode);
+
+        String filename = "Export."
+                + proposalForExport.getTitle().replaceAll("[\\\\/:*?\"<>|]", "_")
+                    .substring(0, Math.min(proposalForExport.getTitle().length(), 30))
+                + ".zip";
+
+        //build the zip in memory
+        ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zipOs = new ZipOutputStream(zipBytes)) {
+            zipOs.putNextEntry(new ZipEntry("proposal.json"));
+            zipOs.write(standardProposalMapper.exportStandard(proposalForExport).getBytes());
+            zipOs.closeEntry();
+            for(SupportingDocument doc: proposalForExport.getSupportingDocuments()) {
+                zipOs.putNextEntry(new ZipEntry(doc.getTitle()));
+                Files.copy(proposalDocumentStore.fetchFile(
+                    proposalDocumentStore.getSupportingDocumentsPath(proposalForExport.getId())
+                    + doc.getTitle()).toPath(),
+                    zipOs);
+                zipOs.closeEntry();
+            }
+        }
+
+        return Response.ok(zipBytes.toByteArray())
+                .header("Content-Disposition", "attachment; filename=" + filename)
                 .build();
     }
 
@@ -1893,7 +1936,132 @@ public class ProposalResource extends ObjectResourceBase {
         if(importProposal==null){
             throw new WebApplicationException("No file uploaded",400);
         }
+        return persistImportedProposal(importProposal);
+    }
 
+    @POST
+    @Operation(summary="import a proposal serialized in the standard upstream IVOA ProposalDM format")
+    @Path("/import-std")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Transactional(rollbackOn = {WebApplicationException.class})
+    @RolesAllowed("default-roles-orppst")
+    public JsonNode importStandardProposal(JsonNode importProposal) {
+        if(importProposal==null || importProposal.isNull()){
+            throw new WebApplicationException("No file uploaded",400);
+        }
+        try {
+            logger.info("import-std: transforming standard ProposalDM JSON");
+            ObservingProposal imported = standardProposalMapper.fromStandardModel(importProposal);
+
+            ObservingProposal newProposal;
+            Person importer;
+            synchronized (MODEL_CONTEXT_LOCK) {
+                new ProposalManagementModel().createContext();
+                newProposal = new ObservingProposal(imported);
+                importer = resolveStdImportPersons(newProposal);
+                newProposal.updateClonedReferences();
+            }
+            ObservingProposal result = finishImport(newProposal, imported.getTitle());
+            notifyImportedInvestigators(result, importer);
+            // serialize while the persistence context is still open: the proposal
+            // contains managed Person entities whose referenced Organizations have
+            // lazy collections - serializing after the transaction commits would
+            // hit LazyInitializationException
+            return ProposalManagementModel.jsonMapper().valueToTree(result);
+        } catch (WebApplicationException wae) {
+            if (wae.getResponse().getStatus() >= 500) {
+                logger.error("import-std failed", wae);
+            }
+            throw wae;
+        } catch (Throwable t) {
+            logger.error("import-std failed", t);
+            throw new WebApplicationException("import-std failed: " + t.getMessage(), 500);
+        }
+    }
+
+    /**
+     * Resolve investigators' persons against the database for a standard-model
+     * import: persons are only looked up (matched on email), never created;
+     * investigators without a matching person are dropped. The importing user
+     * is always added to the proposal as a PI.
+     * @return the importing user's Person
+     */
+    private Person resolveStdImportPersons(ObservingProposal newProposal) {
+        HashMap<String, Person> existingPeopleMap = new HashMap<>();
+        for (Person p : em.createQuery("SELECT p FROM Person p WHERE p.deleted = false", Person.class).getResultList()) {
+            String email = p.getEMail();
+            if (email != null && !email.trim().isEmpty()) {
+                existingPeopleMap.put(email.trim().toLowerCase(Locale.ROOT), p);
+            }
+        }
+
+        // getInvestigators() returns an unmodifiable list, so collect the
+        // resolved investigators into a new list and set it back
+        List<Investigator> investigators = new ArrayList<>();
+        for (Investigator i : newProposal.getInvestigators()) {
+            Person person = i.getPerson();
+            String email = person == null ? null : person.getEMail();
+            Person match = email == null ? null
+                    : existingPeopleMap.get(email.trim().toLowerCase(Locale.ROOT));
+            if (match != null) {
+                i.setPerson(match);
+                investigators.add(i);
+            } else {
+                logger.infof("import-std: dropping investigator '%s' (%s) - no matching person in database",
+                        person == null ? "?" : person.getFullName(), email);
+            }
+        }
+        newProposal.setInvestigators(investigators);
+
+        // the importing user must always be on the proposal as a PI
+        Person currentUser;
+        try {
+            currentUser = subjectMapResource.subjectMap(userInfo.getSubject()).getPerson();
+        } catch (Exception e) {
+            currentUser = null;
+        }
+        if (currentUser == null) {
+            throw new WebApplicationException("importing user has no person record in this system", 400);
+        }
+        for (Investigator i : investigators) {
+            if (i.getPerson().getId().equals(currentUser.getId())) {
+                if (i.getType() != InvestigatorKind.PI) {
+                    i.setType(InvestigatorKind.PI);
+                }
+                return currentUser;
+            }
+        }
+        Investigator mine = new Investigator();
+        mine.setPerson(currentUser);
+        mine.setType(InvestigatorKind.PI);
+        mine.setForPhD(false);
+        boolean hasContactAuthor = investigators.stream().anyMatch(i -> i.getIsContactAuthor());
+        mine.setIsContactAuthor(!hasContactAuthor);
+        investigators.add(mine);
+        logger.info("import-std: added importing user as PI");
+        return currentUser;
+    }
+
+    /**
+     * Send the 'added to proposal' notification to every imported investigator
+     * other than the importing user, who performed the import themselves.
+     * Failures are logged but do not fail the import.
+     */
+    private void notifyImportedInvestigators(ObservingProposal proposal, Person importer) {
+        for (Investigator i : proposal.getInvestigators()) {
+            if (i.getPerson().getId().equals(importer.getId())) {
+                continue;
+            }
+            try {
+                investigatorResource.notifyNewInvestigator(proposal, i);
+            } catch (RuntimeException e) {
+                logger.error("import-std: failed to notify investigator "
+                        + i.getPerson().getFullName(), e);
+            }
+        }
+    }
+
+    private ObservingProposal persistImportedProposal(ObservingProposal importProposal) {
         ObservingProposal newProposal;
         synchronized (MODEL_CONTEXT_LOCK) {
             new ProposalManagementModel().createContext();
@@ -1953,18 +2121,31 @@ public class ProposalResource extends ObjectResourceBase {
             newProposal.updateClonedReferences();
         }
 
+        return finishImport(newProposal, importProposal.getTitle());
+    }
+
+    /**
+     * Persist the (cloned, person-resolved) imported proposal: persist, create
+     * the document store, append '(import)' to the title and strip the imported
+     * supporting document entries.
+     */
+    private ObservingProposal finishImport(ObservingProposal newProposal, String importedTitle) {
         //Persist the proposal
         em.persist(newProposal);
+        //flush now so constraint violations surface inside the caller's
+        //error handling rather than at transaction commit
+        em.flush();
 
         //create the document store area for the new proposal
         try {
             proposalDocumentStore.createStorePaths(newProposal.getId());
         } catch (IOException e) {
+            logger.error("import failed creating document store", e);
             throw new WebApplicationException(e);
         }
 
         //add '(import)' to the end of the imported proposal
-        newProposal.setTitle(modifyProposalTitle(importProposal.getTitle(), " (import)"));
+        newProposal.setTitle(modifyProposalTitle(importedTitle, " (import)"));
 
         //Remove supporting document entries without deleting any files.
         List<ObjectIdentifier> oldDocuments = supportingDocumentResource.getSupportingDocuments(newProposal.getId(), null);

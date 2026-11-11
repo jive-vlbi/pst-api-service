@@ -136,7 +136,7 @@ public class InvestigatorResource extends ObjectResourceBase {
         return newInvestigator;
     }
 
-    private void notifyNewInvestigator(ObservingProposal proposal, Investigator investigator) {
+    void notifyNewInvestigator(ObservingProposal proposal, Investigator investigator) {
         Person person = findObject(Person.class, investigator.getPerson().getId());
         String email = person.getEMail();
         if (email.isBlank()) {
