@@ -1450,7 +1450,9 @@ public class ProposalResource extends ObjectResourceBase {
 
     private String latexEscMultiline(String input)
     {
-        return latexEsc(input).replace("\r\n", "\n").replace("\n", "\\par\n");
+        //'\\\mbox{}' per newline: a line break with an invisible empty box so
+        //consecutive or trailing newlines never leave a '\\' with no line to end
+        return latexEsc(input).replace("\r\n", "\n").replace("\n", "\\\\\n\\mbox{}\n");
     }
 
     /**
@@ -1520,7 +1522,7 @@ public class ProposalResource extends ObjectResourceBase {
             StringBuilder sb = new StringBuilder();
             sb.append("\\begin{longtable}{|p{4cm}|p{2.5cm}|p{2cm}|p{3cm}|p{3cm}|}\n")
                     .append("\\hline\n")
-                    .append("\\rowcolor{gray!20}\n\\textbf{Name} & \\textbf{Frame} & \\textbf{Epoch} & \\textbf{Lat} & \\textbf{Lon} \\\\\n")
+                    .append("\\rowcolor{gray!20}\n\\textbf{Name} & \\textbf{Frame} & \\textbf{Epoch} & \\textbf{RA} & \\textbf{Dec} \\\\\n")
                     .append("\\hline\n\\endhead\n");
             for (Target target : targets) {
                 if (target.getClass() == CelestialTarget.class) {
@@ -1539,8 +1541,8 @@ public class ProposalResource extends ObjectResourceBase {
                         sb.append("Unknown");
 
                     sb.append(" & ").append(latexEsc(tt.getPositionEpoch().value()))
-                            .append(" & ").append(latexEsc(tt.getSourceCoordinates().getLat().getValue().toString()))
-                            .append(" & ").append(latexEsc(tt.getSourceCoordinates().getLon().getValue().toString()))
+                            .append(" & ").append(raLatex(tt.getSourceCoordinates().getLon()))
+                            .append(" & ").append(decLatex(tt.getSourceCoordinates().getLat()))
                             .append(" \\\\\n\\hline\n");
                 } else {
                     sb.append("\\rowcolor{white}\nUnknown & Unknown & Unknown & Unknown & Unknown \\\\\n\\hline\n");
@@ -1566,7 +1568,7 @@ public class ProposalResource extends ObjectResourceBase {
      */
     private String fieldValueTable(List<String[]> rows) {
         StringBuilder sb = new StringBuilder();
-        sb.append("\\begin{tabular}{|p{4cm}|p{11cm}|}\n\\hline\n");
+        sb.append("\\begin{tabular}{|p{5cm}|p{10cm}|}\n\\hline\n");
         for (String[] row : rows) {
             sb.append("\\cellcolor{gray!20}\\textbf{").append(row[0]).append("} & ")
                     .append(row[1]).append(" \\\\\n\\hline\n");
@@ -1635,19 +1637,60 @@ public class ProposalResource extends ObjectResourceBase {
 
     private String spectralLinesLatexTable(List<EVNSpectralLine> lines) {
         StringBuilder sb = new StringBuilder();
-        sb.append("\\begin{tabular}{|p{3cm}|p{3cm}|p{3cm}|p{3cm}|}\n")
+        sb.append("\\begin{tabular}{|p{3cm}|p{2cm}|p{2cm}|p{2.5cm}|p{3cm}|}\n")
                 .append("\\hline\n")
-                .append("\\rowcolor{gray!20}\n\\textbf{Rest frequency} & \\textbf{Shift} & \\textbf{Range} & \\textbf{Resolution} \\\\\n\\hline\n");
+                .append("\\rowcolor{gray!20}\n\\textbf{Rest frequency} & \\textbf{Shift} & \\textbf{Range} & \\textbf{Resolution} & \\textbf{Sensitivity per channel} \\\\\n\\hline\n");
         for (EVNSpectralLine line : lines) {
             sb.append("\\rowcolor{white}\n")
                     .append(latexEsc(quantityString(line.getRestFrequency())))
                     .append(" & ").append(latexEsc(quantityString(line.getShift())))
                     .append(" & ").append(latexEsc(quantityString(line.getRange())))
                     .append(" & ").append(latexEsc(quantityString(line.getResolution())))
+                    .append(" & ").append(latexEsc(quantityString(line.getChannelSensitivity())))
                     .append(" \\\\\n\\hline\n");
         }
         sb.append("\\end{tabular}\n");
         return sb.toString();
+    }
+
+    /**
+     * An RA (longitude) quantity as 'HH MM SS.sss' when in degrees, as the GUI
+     * displays it (AstroLib DegToHms), else 'value unit'.
+     */
+    private String raLatex(RealQuantity lon) {
+        if (lon == null || lon.getValue() == null) {
+            return "Not set";
+        }
+        if (lon.getUnit() != null && "degrees".equals(lon.getUnit().value())) {
+            double deg = (lon.getValue() % 360 + 360) % 360;
+            long totalMillis = Math.round(deg / 15.0 * 3600.0 * 1000.0) % (24L * 3600000);
+            long h = totalMillis / 3600000;
+            long m = (totalMillis % 3600000) / 60000;
+            double s = (totalMillis % 60000) / 1000.0;
+            return String.format("%02d %02d %06.3f", h, m, s);
+        }
+        return latexEsc(lon.getValue() + " "
+                + (lon.getUnit() != null ? lon.getUnit().value() : ""));
+    }
+
+    /**
+     * A Dec (latitude) quantity as '+/-DD MM SS.sss' when in degrees, as the GUI
+     * displays it (AstroLib DegToDms), else 'value unit'.
+     */
+    private String decLatex(RealQuantity lat) {
+        if (lat == null || lat.getValue() == null) {
+            return "Not set";
+        }
+        if (lat.getUnit() != null && "degrees".equals(lat.getUnit().value())) {
+            long totalMillis = Math.round(Math.abs(lat.getValue()) * 3600.0 * 1000.0);
+            long d = totalMillis / 3600000;
+            long m = (totalMillis % 3600000) / 60000;
+            double s = (totalMillis % 60000) / 1000.0;
+            return String.format("%c%02d %02d %06.3f",
+                    lat.getValue() < 0 ? '-' : '+', d, m, s);
+        }
+        return latexEsc(lat.getValue() + " "
+                + (lat.getUnit() != null ? lat.getUnit().value() : ""));
     }
 
     private String celestialTargetNames(List<Target> targets) {
@@ -1692,7 +1735,7 @@ public class ProposalResource extends ObjectResourceBase {
                 && obs.getRequestedResources().getPlanObsConfig() != null
                 && !obs.getRequestedResources().getPlanObsConfig().isEmpty()) {
             return "\\href{https://planobs.jive.eu/"
-                    + obs.getRequestedResources().getPlanObsConfig() + "}{link}";
+                    + obs.getRequestedResources().getPlanObsConfig() + "}{Link to PlanObs}";
         }
         return "";
     }
