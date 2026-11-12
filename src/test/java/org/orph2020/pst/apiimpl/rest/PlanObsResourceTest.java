@@ -73,7 +73,7 @@ public class PlanObsResourceTest {
     void goalMismatchWarningsAreReported() {
         List<String> info = new ArrayList<>();
         List<String> warn = new ArrayList<>();
-        PlanObsResource.compareGoalToTarget(goal, planObs, entry, info, warn);
+        PlanObsResource.compareGoalToTarget(goal, "J1230+1223", planObs, entry, info, warn);
         String warnings = join(warn);
 
         assertTrue(warnings.contains("thermal noise"), warnings);
@@ -81,8 +81,8 @@ public class PlanObsResourceTest {
         assertTrue(warnings.contains("largest recoverable scale"), warnings);
         assertTrue(warnings.contains("spectral channel"), warnings);
         assertTrue(warnings.contains("field of view"), warnings);
-        assertTrue(warnings.contains("Sun"), warnings);
-        assertEquals(6, warn.size());
+        assertEquals(5, warn.size());
+        assertTrue(join(info).contains("Sun"), join(info));
     }
 
     @Test
@@ -105,7 +105,7 @@ public class PlanObsResourceTest {
                 """);
         List<String> info = new ArrayList<>();
         List<String> warn = new ArrayList<>();
-        PlanObsResource.compareGoalToTarget(goal, planObs, good, info, warn);
+        PlanObsResource.compareGoalToTarget(goal, "J1230+1223", planObs, good, info, warn);
         assertTrue(warn.isEmpty(), join(warn));
     }
 
@@ -133,11 +133,15 @@ public class PlanObsResourceTest {
         JsonNode scalarNoise = mapper.readTree("""
                 {
                   "ok": true, "spec": "J1230+1223", "sources": ["J1230+1223"],
-                  "thermalNoiseJy": 2e-5
+                  "thermalNoiseJy": 2e-5,
+                  "beamMas": {"J1230+1223": {"bmaj": 3.0, "bmin": 2.0, "pa": 30.0}},
+                  "baselinesKm": {"J1230+1223": {"longest": {"stations": "Hh-T6", "length": 9829.9},
+                                                "shortest": {"stations": "Ef-Wb", "length": 11.2},
+                                                "largestScaleMas": 500.0}}
                 }
                 """);
         List<String> warn = new ArrayList<>();
-        PlanObsResource.compareGoalToTarget(goal, planObs, scalarNoise,
+        PlanObsResource.compareGoalToTarget(goal, "J1230+1223", planObs, scalarNoise,
                 new ArrayList<>(), warn);
         assertTrue(join(warn).contains("thermal noise"));
     }

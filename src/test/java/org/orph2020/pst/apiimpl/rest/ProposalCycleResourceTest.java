@@ -71,8 +71,6 @@ public class ProposalCycleResourceTest {
       newCycle.setObservatory(lookHere);
       newCycle.setTitle("Test observing cycle");
       newCycle.setSubmissionDeadline(new Date());
-      newCycle.setObservationSessionStart(new Date());
-      newCycle.setObservationSessionEnd(new Date());
       newCycle.setTac(new TAC());
       newCycle.setIsImmediate(false);
 
@@ -159,8 +157,6 @@ public class ProposalCycleResourceTest {
       targetCycle.setObservatory(sourceObservatory);
       targetCycle.setTitle("Test copy observing modes cycle");
       targetCycle.setSubmissionDeadline(new Date(System.currentTimeMillis() + 14 * 24 * 60 * 60 * 1000L));
-      targetCycle.setObservationSessionStart(new Date(System.currentTimeMillis() + 60 * 24 * 60 * 60 * 1000L));
-      targetCycle.setObservationSessionEnd(new Date(System.currentTimeMillis() + 180 * 24 * 60 * 60 * 1000L));
       targetCycle.setTac(new TAC());
       targetCycle.setIsImmediate(false);
 

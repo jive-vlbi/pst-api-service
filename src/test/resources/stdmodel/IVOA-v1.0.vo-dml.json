@@ -1,0 +1,127 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json",
+  "title" : "",
+  "description" : "",
+  "type" : "object",
+  "properties" : {
+    "IvoaModel" : {
+      "type" : "object",
+      "properties" : {
+        "refs" : {
+          "type" : "object",
+          "properties" : {
+            "$comment" : "placeholder to make commas easier!"
+          },
+          "additionalProperties" : false
+        },
+        "content" : {
+          "type" : "array",
+          "items" : {
+            "anyOf" : [ ]
+          },
+          "additionalProperties" : false
+        }
+      },
+      "additionalProperties" : false
+    }
+  },
+  "$defs" : {
+    "$comment" : "placeholder to make commas easier!",
+    "IntegerQuantity" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/Quantity"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "number",
+            "description" : ""
+          }
+        },
+        "required" : [ "value" ]
+      } ]
+    },
+    "Quantity" : {
+      "type" : "object",
+      "description" : "",
+      "properties" : {
+        "$comment" : "placeholder to make commas easier!",
+        "@type" : {
+          "type" : "string"
+        },
+        "unit" : {
+          "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/Unit",
+          "description" : ""
+        }
+      },
+      "required" : [ ]
+    },
+    "RealQuantity" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/Quantity"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "number",
+            "description" : ""
+          }
+        },
+        "required" : [ "value" ]
+      } ]
+    },
+    "Unit" : {
+      "type" : "object",
+      "properties" : {
+        "value" : "string"
+      }
+    },
+    "complex" : {
+      "type" : "object",
+      "properties" : {
+        "value" : "string"
+      }
+    },
+    "duration" : {
+      "type" : "object",
+      "properties" : {
+        "value" : "string"
+      }
+    },
+    "intIdentifier" : {
+      "type" : "object",
+      "properties" : {
+        "value" : "string"
+      }
+    },
+    "stringIdentifier" : {
+      "type" : "object",
+      "properties" : {
+        "value" : "string"
+      }
+    },
+    "ivoid" : {
+      "type" : "object",
+      "properties" : {
+        "value" : "string"
+      }
+    },
+    "uuid" : {
+      "type" : "object",
+      "properties" : {
+        "value" : "string"
+      }
+    }
+  }
+}

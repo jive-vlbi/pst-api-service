@@ -396,28 +396,15 @@ public class UseCasePiTest {
                 p.desiredLargestScale = new RealQuantity(0.05, degrees);
                 p.representativeSpectralPoint = new RealQuantity(1.9, ghz);
             });
-            g.spectrum = Arrays.asList(ScienceSpectralWindow.createScienceSpectralWindow(
-                    (ssw) -> ssw.spectralWindowSetup =
-                            SpectralWindowSetup.createSpectralWindowSetup((sw) -> {
-                sw.start = new RealQuantity(1.4, ghz);
-                sw.end = new RealQuantity(2.2, ghz);
-                sw.spectralResolution = new RealQuantity(0.3, ghz);
-                sw.isSkyFrequency = false;
-                sw.polarization = PolStateEnum.LR;
-            })), ScienceSpectralWindow.createScienceSpectralWindow((ssw) -> {
-                ssw.expectedSpectralLine = Collections.singletonList(
-                        ExpectedSpectralLine.createExpectedSpectralLine((sl) -> {
-                    sl.restFrequency = new RealQuantity(1.8472, ghz);
-                    sl.description = "ALIENS";
-                    sl.splatalogId = new StringIdentifier("1000101");
-                }));
-                ssw.spectralWindowSetup = SpectralWindowSetup.createSpectralWindowSetup((sw) -> {
-                    sw.start = new RealQuantity(1.84, ghz);
-                    sw.end = new RealQuantity(1.89, ghz);
-                    sw.spectralResolution = new RealQuantity(120.0, new Unit("khz"));
-                    sw.isSkyFrequency = false;
-                    sw.polarization = PolStateEnum.PP;
-                });
+            g.spectralLine = Arrays.asList(EVNSpectralLine.createEVNSpectralLine(
+                    (sl) -> {
+                        sl.restFrequency = new RealQuantity(1.8, ghz);
+                        sl.range = new RealQuantity(0.8, ghz);
+                        sl.resolution = new RealQuantity(0.3, ghz);
+            }), EVNSpectralLine.createEVNSpectralLine((sl) -> {
+                sl.restFrequency = new RealQuantity(1.8472, ghz);
+                sl.range = new RealQuantity(0.05, ghz);
+                sl.resolution = new RealQuantity(120.0, new Unit("khz"));
             }));
         });
 

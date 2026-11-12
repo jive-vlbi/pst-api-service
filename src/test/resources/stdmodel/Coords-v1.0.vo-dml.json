@@ -1,0 +1,966 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json",
+  "title" : "",
+  "description" : "",
+  "type" : "object",
+  "properties" : {
+    "CoordsModel" : {
+      "type" : "object",
+      "properties" : {
+        "refs" : {
+          "type" : "object",
+          "properties" : {
+            "$comment" : "placeholder to make commas easier!",
+            "coords:CoordSys" : {
+              "type" : "array",
+              "items" : {
+                "oneOf" : [ {
+                  "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordSys"
+                }, {
+                  "type" : "number"
+                } ]
+              }
+            }
+          },
+          "additionalProperties" : false
+        },
+        "content" : {
+          "type" : "array",
+          "items" : {
+            "anyOf" : [ ]
+          },
+          "additionalProperties" : false
+        }
+      },
+      "additionalProperties" : false
+    }
+  },
+  "$defs" : {
+    "$comment" : "placeholder to make commas easier!",
+    "RefLocation" : {
+      "type" : "object",
+      "description" : "",
+      "properties" : {
+        "$comment" : "placeholder to make commas easier!",
+        "@type" : {
+          "type" : "string"
+        },
+        "_id" : {
+          "type" : "number"
+        }
+      },
+      "required" : [ ]
+    },
+    "StdRefLocation" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/RefLocation"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "position" : {
+            "type" : "string",
+            "description" : ""
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "position" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "CustomRefLocation" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/RefLocation"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "epoch" : {
+            "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Epoch",
+            "description" : ""
+          },
+          "position" : {
+            "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Point",
+            "description" : ""
+          },
+          "velocity" : {
+            "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Point",
+            "description" : ""
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "position" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "CoordSpace" : {
+      "type" : "object",
+      "description" : "",
+      "properties" : {
+        "$comment" : "placeholder to make commas easier!",
+        "@type" : {
+          "type" : "string"
+        },
+        "axis" : {
+          "type" : "array",
+          "items" : {
+            "anyOf" : [ {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/ContinuousAxis"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/BinnedAxis"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/DiscreteSetAxis"
+            } ]
+          }
+        },
+        "_id" : {
+          "type" : "number"
+        }
+      },
+      "required" : [ "axis" ]
+    },
+    "Axis" : {
+      "type" : "object",
+      "description" : "",
+      "properties" : {
+        "$comment" : "placeholder to make commas easier!",
+        "@type" : {
+          "type" : "string"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : ""
+        },
+        "_id" : {
+          "type" : "number"
+        }
+      },
+      "required" : [ ]
+    },
+    "ContinuousAxis" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Axis"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "domainMin" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          },
+          "domainMax" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          },
+          "cyclic" : {
+            "type" : "boolean",
+            "description" : ""
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "BinnedAxis" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Axis"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "length" : {
+            "type" : "number",
+            "description" : ""
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "length" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "DiscreteSetAxis" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Axis"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "CoordFrame" : {
+      "type" : "object",
+      "description" : "",
+      "properties" : {
+        "$comment" : "placeholder to make commas easier!",
+        "@type" : {
+          "type" : "string"
+        },
+        "_id" : {
+          "type" : "number"
+        }
+      },
+      "required" : [ ]
+    },
+    "GenericFrame" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordFrame"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "planetaryEphem" : {
+            "type" : "string",
+            "description" : ""
+          },
+          "refPosition" : {
+            "type" : "object",
+            "anyOf" : [ {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/StdRefLocation"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CustomRefLocation"
+            } ]
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "refPosition" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "SpaceFrame" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordFrame"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "spaceRefFrame" : {
+            "type" : "string",
+            "description" : ""
+          },
+          "equinox" : {
+            "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Epoch",
+            "description" : ""
+          },
+          "planetaryEphem" : {
+            "type" : "string",
+            "description" : ""
+          },
+          "refPosition" : {
+            "type" : "object",
+            "anyOf" : [ {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/StdRefLocation"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CustomRefLocation"
+            } ]
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "refPosition", "spaceRefFrame" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "TimeFrame" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordFrame"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "timescale" : {
+            "type" : "string",
+            "description" : ""
+          },
+          "refPosition" : {
+            "type" : "object",
+            "anyOf" : [ {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/StdRefLocation"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CustomRefLocation"
+            } ]
+          },
+          "refDirection" : {
+            "type" : "object",
+            "anyOf" : [ {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/StdRefLocation"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CustomRefLocation"
+            } ]
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "refPosition", "timescale" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "AstroCoordSystem" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordSys"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "coordSys" : {
+            "type" : "array",
+            "items" : {
+              "anyOf" : [ {
+                "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/GenericSys"
+              }, {
+                "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/SpaceSys"
+              }, {
+                "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/TimeSys"
+              } ]
+            }
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "coordSys" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "PixelCoordSystem" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordSys"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "pixelSpace" : {
+            "type" : "object",
+            "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/PixelSpace"
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "pixelSpace" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "PixelSpace" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordSpace"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "handedness" : {
+            "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Handedness",
+            "description" : ""
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "CoordSys" : {
+      "type" : "object",
+      "description" : "",
+      "properties" : {
+        "$comment" : "placeholder to make commas easier!",
+        "@type" : {
+          "type" : "string"
+        },
+        "_id" : {
+          "type" : "number"
+        }
+      },
+      "required" : [ ]
+    },
+    "PhysicalCoordSys" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordSys"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "coordSpace" : {
+            "type" : "object",
+            "anyOf" : [ {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/GenericCoordSpace"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/SphericalCoordSpace"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CartesianCoordSpace"
+            } ]
+          },
+          "frame" : {
+            "type" : "object",
+            "anyOf" : [ {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/GenericFrame"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/SpaceFrame"
+            }, {
+              "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/TimeFrame"
+            } ]
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ]
+    },
+    "GenericSys" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/PhysicalCoordSys"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "SpaceSys" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/PhysicalCoordSys"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "TimeSys" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/PhysicalCoordSys"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "PhysicalCoordSpace" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordSpace"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ]
+    },
+    "GenericCoordSpace" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/PhysicalCoordSpace"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "SphericalCoordSpace" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/PhysicalCoordSpace"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "CartesianCoordSpace" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/PhysicalCoordSpace"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "_id" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "Coordinate" : {
+      "type" : "object",
+      "description" : "",
+      "properties" : {
+        "$comment" : "placeholder to make commas easier!",
+        "@type" : {
+          "type" : "string"
+        },
+        "coordSys" : {
+          "oneOf" : [ {
+            "type" : "number"
+          }, {
+            "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/CoordSys"
+          } ],
+          "description" : ""
+        }
+      },
+      "required" : [ "coordSys" ]
+    },
+    "BinnedCoordinate" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Coordinate"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "cval" : {
+            "type" : "number",
+            "description" : ""
+          }
+        },
+        "required" : [ "cval" ]
+      } ]
+    },
+    "PixelIndex" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/BinnedCoordinate"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "PhysicalCoordinate" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Coordinate"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "cval" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          }
+        },
+        "required" : [ "cval" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "Point" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Coordinate"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ ]
+      } ]
+    },
+    "CartesianPoint" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Point"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "x" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          },
+          "y" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          },
+          "z" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "EquatorialPoint" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Point"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "lon" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          },
+          "lat" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          }
+        },
+        "required" : [ ]
+      } ]
+    },
+    "LonLatPoint" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/EquatorialPoint"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "dist" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "GenericPoint" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Point"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "axis1" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          },
+          "axis2" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          },
+          "axis3" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          }
+        },
+        "required" : [ ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "TimeStamp" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Coordinate"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ ]
+      } ]
+    },
+    "TimeInstant" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/TimeStamp"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ ]
+      } ]
+    },
+    "JD" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/TimeInstant"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "date" : {
+            "type" : "number",
+            "description" : ""
+          }
+        },
+        "required" : [ "date" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "MJD" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/TimeInstant"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "date" : {
+            "type" : "number",
+            "description" : ""
+          }
+        },
+        "required" : [ "date" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "FITSTime" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/TimeInstant"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "date" : {
+            "type" : "string",
+            "description" : ""
+          }
+        },
+        "required" : [ "date" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "PolCoordinate" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Coordinate"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ ]
+      } ]
+    },
+    "PolState" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/PolCoordinate"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "cval" : {
+            "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/PolStateEnum",
+            "description" : ""
+          }
+        },
+        "required" : [ "cval" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "SphericalPoint" : {
+      "allOf" : [ {
+        "$ref" : "https://ivoa.net/dm/Coords-v1.0.vo-dml.json#/$defs/Point"
+      }, {
+        "type" : "object",
+        "description" : "",
+        "properties" : {
+          "$comment" : "placeholder to make commas easier!",
+          "@type" : {
+            "type" : "string"
+          },
+          "r" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          },
+          "theta" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          },
+          "phi" : {
+            "$ref" : "https://ivoa.net/dm/IVOA-v1.0.vo-dml.json#/$defs/RealQuantity",
+            "description" : ""
+          }
+        },
+        "required" : [ "r", "theta", "phi" ]
+      } ],
+      "unevaluatedProperties" : false
+    },
+    "Epoch" : {
+      "type" : "object",
+      "properties" : {
+        "value" : "string"
+      }
+    },
+    "Handedness" : {
+      "description" : "",
+      "enum" : [ "left", "right" ]
+    },
+    "PolStateEnum" : {
+      "description" : "",
+      "enum" : [ "I", "Q", "U", "V", "RR", "LL", "RL", "LR", "XX", "YY", "XY", "YX", "PF", "PP", "PA" ]
+    }
+  }
+}
