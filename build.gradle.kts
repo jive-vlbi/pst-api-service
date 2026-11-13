@@ -1,7 +1,7 @@
 plugins {
     id("org.orph2020.pst.common-plugin")
 }
-version = "1.0.0"
+version = "1.1.0"
 
 //bundle the PlanObs check script as a classpath resource so prod (native)
 //deployments only need the Python/vlbiplanobs venv, not a separate script file
